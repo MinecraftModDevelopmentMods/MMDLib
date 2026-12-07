@@ -55,6 +55,17 @@ public final class AreaScan<T> {
         return scan.advance(budget, level::hasChunkAt,
             pos -> matches.test(pos) ? Set.of(pos) : Set.of());
     }
+    /**
+     * Snapshot intersecting entities in one loaded-only spatial query,
+     * preserving world order.
+     */
+    public static <E extends Entity> java.util.List<UUID> snapshot(Level level,
+        AABB bounds, Class<E> type, Predicate<E> matches) {
+        return level
+            .getEntitiesOfClass(type, bounds,
+                e -> level.hasChunkAt(e.blockPosition()) && matches.test(e))
+            .stream().map(Entity::getUUID).toList();
+    }
     public static <E extends Entity> int entities(AreaScan<UUID> scan,
         Level level, int budget, Class<E> type, Predicate<E> matches) {
         return scan.advance(budget, level::hasChunkAt,
