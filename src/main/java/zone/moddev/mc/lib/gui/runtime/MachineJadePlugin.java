@@ -35,6 +35,19 @@ public final class MachineJadePlugin implements IWailaPlugin {
             DefinedMachineBlock.class);
     }
 
+    public static void writeStats(ScreenHost machine, ServerLevel level,
+        CompoundTag node) {
+        var details = new net.minecraft.nbt.ListTag();
+        ScreenStats.forHost(machine).read(machine, level.getGameTime()).stream()
+            .findFirst().ifPresent(page -> page.lines().stream().limit(8)
+                .forEach(line -> Provider.add(details, line, level)));
+        node.put("details", details);
+    }
+    public static void appendStats(ITooltip tooltip, BlockAccessor accessor,
+        CompoundTag node) {
+        if (accessor.showDetails())
+            Provider.append(tooltip, accessor, node, "details");
+    }
     private enum Provider
         implements
             IBlockComponentProvider,
@@ -89,14 +102,8 @@ public final class MachineJadePlugin implements IWailaPlugin {
                             level);
                 }
             node.put("summary", lines);
-            if (machine.screenStatsDrawer()) {
-                var details = new net.minecraft.nbt.ListTag();
-                ScreenStats.forHost(machine).read(machine, level.getGameTime())
-                    .stream().findFirst()
-                    .ifPresent(page -> page.lines().stream().limit(8)
-                        .forEach(line -> add(details, line, level)));
-                node.put("details", details);
-            }
+            if (machine.screenStatsDrawer())
+                writeStats(machine, level, node);
             data.put(ID.toString(), node);
         }
         private static void add(net.minecraft.nbt.ListTag lines, Component line,
