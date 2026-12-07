@@ -72,6 +72,17 @@ public final class FaceConfigRenderer {
     }
     public Component render(GuiGraphics g, Rect r, BlockEntity entity,
         Direction direction, boolean input, boolean output) {
+        var level = entity.getLevel();
+        var pos = entity.getBlockPos().relative(direction);
+        return draw(g, r,
+            level != null && level.hasChunkAt(pos)
+                ? level.getBlockState(pos)
+                : null,
+            input, output);
+    }
+    public Component draw(GuiGraphics g, Rect r,
+        net.minecraft.world.level.block.state.BlockState state, boolean input,
+        boolean output) {
         boolean disabled = !input && !output;
         g.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1,
             disabled ? 0xbf8b8b8b : 0xff8b8b8b);
@@ -99,41 +110,7 @@ public final class FaceConfigRenderer {
             g.renderOutline(r.x(), r.y(), r.width(), r.height(),
                 disabled ? 0xbf555555 : input ? green : orange);
         }
-        var level = entity.getLevel();
-        var pos = entity.getBlockPos().relative(direction);
-        Component neighbour = Component
-            .translatable("screen.mmdlib.automation.unloaded");
-        if (level != null && level.hasChunkAt(pos)) {
-            var state = level.getBlockState(pos);
-            neighbour = state.isAir()
-                ? Component.translatable("screen.mmdlib.automation.empty")
-                : state.getBlock().getName();
-            if (!state.isAir()) {
-                g.pose().pushPose();
-                try {
-                    g.flush();
-                    g.pose().translate(r.x() + 9, r.y() + 9, 150);
-                    g.pose().scale(7.5f, -7.5f, 7.5f);
-                    g.pose().mulPose(Axis.XP.rotationDegrees(30));
-                    g.pose().mulPose(Axis.YP.rotationDegrees(225));
-                    g.pose().translate(-.5, -.5, -.5);
-                    mc.getBlockRenderer().renderSingleBlock(state, g.pose(),
-                        disabled
-                            ? type -> g.bufferSource()
-                                .getBuffer(fadedNeighbours.computeIfAbsent(type,
-                                    original -> GhostItems.fade(original,
-                                        .75f)))
-                            : g.bufferSource(),
-                        LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
-                    g.flush();
-                } catch (RuntimeException unsupported) {
-                    // A missing special renderer must not break inventory
-                    // interaction.
-                } finally {
-                    g.pose().popPose();
-                }
-            }
-        }
+        drawNeighbour(g, r, state, disabled);
         // Keep the corner icons above the neighbour model.
         g.pose().pushPose();
         g.pose().translate(0, 0, 200);
@@ -144,6 +121,41 @@ public final class FaceConfigRenderer {
             g.blitSprite(ResourceLocation.parse("mmdlib:side_mode_output"),
                 r.right() - 8, r.bottom() - 8, 7, 7);
         g.pose().popPose();
-        return neighbour;
+        return state == null
+            ? Component.translatable("screen.mmdlib.automation.unloaded")
+            : state.isAir()
+                ? Component.translatable("screen.mmdlib.automation.empty")
+                : state.getBlock().getName();
     }
+    public void drawNeighbour(GuiGraphics g, Rect r,
+        net.minecraft.world.level.block.state.BlockState state,
+        boolean disabled) {
+        if (state != null && !state.isAir()) {
+            g.pose().pushPose();
+            try {
+                g.flush();
+                g.pose().translate(r.x() + 9, r.y() + 9, 150);
+                g.pose().scale(7.5f, -7.5f, 7.5f);
+                g.pose().mulPose(Axis.XP.rotationDegrees(30));
+                g.pose().mulPose(Axis.YP.rotationDegrees(225));
+                g.pose().translate(-.5, -.5, -.5);
+                mc.getBlockRenderer()
+                    .renderSingleBlock(state, g.pose(),
+                        disabled
+                            ? type -> g.bufferSource()
+                                .getBuffer(fadedNeighbours.computeIfAbsent(type,
+                                    original -> GhostItems.fade(original,
+                                        .75f)))
+                            : g.bufferSource(),
+                        LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+                g.flush();
+            } catch (RuntimeException unsupported) {
+                // A missing special renderer must not break inventory
+                // interaction.
+            } finally {
+                g.pose().popPose();
+            }
+        }
+    }
+
 }
