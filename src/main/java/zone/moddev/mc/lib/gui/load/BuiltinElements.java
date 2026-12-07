@@ -40,6 +40,7 @@ import zone.moddev.mc.lib.gui.model.containers.RadioGroupElement;
 import zone.moddev.mc.lib.gui.model.containers.SideTabElement;
 import zone.moddev.mc.lib.gui.model.containers.SpacerElement;
 import zone.moddev.mc.lib.gui.model.containers.ViewElement;
+import zone.moddev.mc.lib.gui.model.containers.WhenUpgradeElement;
 import zone.moddev.mc.lib.gui.model.elements.AnimatedSpriteElement;
 import zone.moddev.mc.lib.gui.model.elements.ButtonControl;
 import zone.moddev.mc.lib.gui.model.elements.ButtonElement;
@@ -72,6 +73,11 @@ public final class BuiltinElements {
     private BuiltinElements() {
     }
 
+    public static final ElementType<WhenUpgradeElement> WHEN_UPGRADE = builtin(
+        "when-upgrade", WhenUpgradeElement.class,
+        x -> new WhenUpgradeElement(x.common(), x.attribute("inventory"),
+            ResourceLocation.parse(x.attribute("item-tag")), x.children()),
+        "widget");
     public static final ElementType<BoxElement> BOX = builtin("vbox",
         BoxElement.class, x -> box(x, true), "widget")
         .withXml(name("hbox"), ScreenSchemas.builtin("hbox", BoxElement.class,
@@ -232,14 +238,14 @@ public final class BuiltinElements {
     }
 
     static void register(ScreenTags tags) {
-        for (var element : List.of(BOX, SPACER, INVENTORY_CONTROLS, CUSTOM,
-            GROUP, INVENTORY, SLOT, UPGRADE_SLOT, GHOST_SLOT, LEGACY_GAUGE,
-            ENERGY_GAUGE, METER, SPRITE, ANIMATED_SPRITE, PROGRESS_SPRITE,
-            COLOURED_GROUP, PROGRESS, LABEL, ENTITY_PORTRAIT, PROCESSOR_BUTTON,
-            WORKING_AREA_BUTTON, RECIPE_SELECTOR, BUTTON, CYCLE_BUTTON,
-            CHECKBOX, RADIO_GROUP, RADIO, CONTEXT, VIEW, SIDE_CONFIG,
-            PLAYER_INVENTORY, PLAYER_ARMOUR, PLAYER_OFFHAND, SIDE_TAB,
-            UPGRADES_DRAWER, POPOUT, FLUID_TANK))
+        for (var element : List.of(BOX, WHEN_UPGRADE, SPACER,
+            INVENTORY_CONTROLS, CUSTOM, GROUP, INVENTORY, SLOT, UPGRADE_SLOT,
+            GHOST_SLOT, LEGACY_GAUGE, ENERGY_GAUGE, METER, SPRITE,
+            ANIMATED_SPRITE, PROGRESS_SPRITE, COLOURED_GROUP, PROGRESS, LABEL,
+            ENTITY_PORTRAIT, PROCESSOR_BUTTON, WORKING_AREA_BUTTON,
+            RECIPE_SELECTOR, BUTTON, CYCLE_BUTTON, CHECKBOX, RADIO_GROUP, RADIO,
+            CONTEXT, VIEW, SIDE_CONFIG, PLAYER_INVENTORY, PLAYER_ARMOUR,
+            PLAYER_OFFHAND, SIDE_TAB, UPGRADES_DRAWER, POPOUT, FLUID_TANK))
             element.register(tags);
         tags.register("machine-upgrades",
             ScreenSchemas.builtin("machine-upgrades", Element.class, x -> {
