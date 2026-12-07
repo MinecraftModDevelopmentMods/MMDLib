@@ -50,6 +50,12 @@ public final class GeneratorCycle {
     public java.util.Optional<Burn> active() {
         return java.util.Optional.ofNullable(burn);
     }
+    /** Only for a host replacing its entire inventory during load or clear. */
+    public void reset() {
+        if (burn != null)
+            burn.plan().release(inventory);
+        burn = null;
+    }
     public boolean restore(Burn saved) {
         if (burn != null || !saved.plan().restore(inventory))
             return false;
@@ -79,14 +85,26 @@ public final class GeneratorCycle {
      * byproducts commit together.
      */
     public long tick(RandomSource random) {
+        return tick(random, Overflow.PAUSE);
+    }
+    public enum Overflow {
+        PAUSE, VENT
+    }
+    /**
+     * Venting generators spend a full tick of fuel even if only part of the
+     * output fits. Returns stored FE.
+     */
+    public long tick(RandomSource random, Overflow overflow) {
         if (burn == null)
             return 0;
         try (var tx = inventory.begin()) {
             long offered = Math.min(burn.rate(), burn.remaining());
             long generated = inventory.energy(buffer).insert(offered, tx);
-            if (generated <= 0 || generated > offered)
+            if (generated < 0 || generated > offered
+                || generated == 0 && overflow != Overflow.VENT)
                 return 0;
-            long left = burn.remaining() - generated;
+            long left = burn.remaining()
+                - (overflow == Overflow.VENT ? offered : generated);
             if (left == 0 && !burn.plan().finish(inventory, random, tx))
                 return 0;
             tx.commit();
