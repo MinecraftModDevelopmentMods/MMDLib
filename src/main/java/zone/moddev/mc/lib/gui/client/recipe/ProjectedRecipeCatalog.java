@@ -16,7 +16,11 @@ import net.neoforged.neoforge.event.TagsUpdatedEvent;
 /** One immutable ordered projection for a drawer and its viewer integration. */
 @EventBusSubscriber(modid = "mmdlib", value = Dist.CLIENT)
 public final class ProjectedRecipeCatalog<T> implements RecipeCatalog {
-    private static long revision;
+    private static volatile long revision;
+    /** Invalidate for mod-specific data maps and external recipe sources. */
+    public static void invalidate() {
+        revision++;
+    }
     private long seen = -1;
     private java.lang.ref.WeakReference<ClientLevel> level = new java.lang.ref.WeakReference<>(
         null);
