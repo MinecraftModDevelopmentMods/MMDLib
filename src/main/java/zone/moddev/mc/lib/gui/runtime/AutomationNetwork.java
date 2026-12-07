@@ -15,7 +15,7 @@ import zone.moddev.mc.lib.gui.runtime.network.NetworkRegistry;
  * Dedicated menu-bound protocol for the opt-in drawer and item-provided editor.
  */
 public final class AutomationNetwork {
-    public static final String VERSION = "17";
+    public static final String VERSION = "18";
 
     private AutomationNetwork() {
     }
@@ -111,7 +111,7 @@ public final class AutomationNetwork {
                 for (int i = 0; i < revisions.length; i++)
                     revisions[i] = b.readLong();
                 if (selected < 0 || selected >= count || editor < -1
-                    || editor >= COLUMNS)
+                    || editor >= 2 * COLUMNS)
                     throw new IllegalArgumentException("Drawer selection");
                 return new State(menu, session, request, accepted, selected,
                     open, editor, groups, modes, generations, revisions,

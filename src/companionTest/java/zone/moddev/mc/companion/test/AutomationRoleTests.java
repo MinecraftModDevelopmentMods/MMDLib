@@ -43,6 +43,55 @@ public final class AutomationRoleTests {
     }
 
     @GameTest(template = "empty")
+    public static void directFilterCoversOnlyItsInventory(GameTestHelper h) {
+        var a = place(h).automation;
+        var filter = new ItemStack(CompanionAddons.ITEM_FILTER.get());
+        var rule = filter.getCapability(AddonCapabilities.FILTER);
+        require(
+            rule != null
+                && filter.getCapability(AddonCapabilities.ADDON) == rule
+                && filter.getCapability(AddonCapabilities.TRANSFER) == null,
+            "Standalone filters register as passive add-ons");
+        var childOnly = new ItemStack(Items.PAPER);
+        require(!a.accepts(0, childOnly),
+            "FILTER alone cannot enter the top row");
+        var iron = new ItemStack(Items.IRON_INGOT);
+        var coal = new ItemStack(Items.COAL);
+        require(rule.edit(filter, "samples", 0, "sample", iron,
+            h.getLevel().registryAccess()), "Configure an iron whitelist");
+        require(
+            a.slots().insertItem(0, filter, false).isEmpty()
+                && !a.accepts(AutomationInventory.addonSlot(2, 0), filter)
+                && !a.filterSupported(0, 0),
+            "Only compatible groups accept it");
+        require(
+            a.acceptsResource(0, iron) && !a.acceptsResource(0, coal)
+                && a.acceptsResource(1, coal),
+            "Only this inventory is filtered");
+        var puller = new ItemStack(CompanionAddons.PULLER.get());
+        require(
+            a.slots().insertItem(1, puller, false).isEmpty()
+                && a.accepts(AutomationInventory.filterSlot(0, 1), childOnly)
+                && a.accepts(2, filter.copy()) && !a.accepts(2, puller.copy()),
+            "A direct filter leaves the transfer role free and a puller accepts child-only filters");
+        long generation = a.generation(0, 0);
+        long revision = a.revision(0, 0);
+        require(
+            a.edit(0, 0, generation, revision, "deny", 0, "", ItemStack.EMPTY,
+                h.getLevel().registryAccess()) && a.acceptsResource(0, coal)
+                && !a.acceptsResource(0, iron)
+                && a.generation(0, 0) == generation,
+            "An edit preserves the direct filter attachment and updates its rule");
+        require(
+            !a.edit(0, 0, generation, revision, "deny", 0, "", ItemStack.EMPTY,
+                h.getLevel().registryAccess()),
+            "Stale direct filter edit rejected");
+        a.slots().extractItem(0, 1, false);
+        require(a.acceptsResource(0, iron), "Removal restores access");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void duplicateRolesRejectedByStorageAndMenu(
         GameTestHelper h) {
         var machine = place(h);

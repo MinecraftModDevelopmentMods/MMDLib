@@ -1,0 +1,119 @@
+package zone.moddev.mc.lib.gui.client;
+
+import java.util.Optional;
+
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+
+import zone.moddev.mc.lib.api.automation.AddonCapabilities;
+import zone.moddev.mc.lib.common.item.BasicFilterMenu;
+import zone.moddev.mc.lib.gui.layout.Rect;
+import zone.moddev.mc.lib.gui.model.Element;
+
+/**
+ * The same editor fragment used in the drawer, above a standalone player
+ * inventory.
+ */
+final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
+    private static final ResourceLocation CHEST = ResourceLocation
+        .withDefaultNamespace("textures/gui/container/generic_54.png");
+    private final ElementFragment fragment;
+
+    BasicFilterScreen(BasicFilterMenu menu, Inventory inventory,
+        Component title) {
+        super(menu, inventory, title);
+        imageHeight = 125 + menu.contentHeight;
+        titleLabelX = 30;
+        titleLabelY = 10;
+        inventoryLabelY = 31 + menu.contentHeight;
+        FilterEdits edits = (control, index, value) -> {
+            int button = menu.button(control, index, value);
+            if (button < 0)
+                return false;
+            minecraft.gameMode.handleInventoryButtonClick(menu.containerId,
+                button);
+            return true;
+        };
+        fragment = new ElementFragment(menu.controls, BasicFilterMenu.WIDTH,
+            new ElementFragment.Host() {
+                public ResourceLocation screenId() {
+                    return menu.editor;
+                }
+                public Object value(Element element, boolean maximum) {
+                    var stack = menu.filter();
+                    var provider = AddonCapabilities.configuration(stack);
+                    return provider == null
+                        ? null
+                        : provider.configuration(stack);
+                }
+                public ItemStack carried() {
+                    return menu.getCarried().copy();
+                }
+                public <T> Optional<T> service(Class<T> type) {
+                    return type.isInstance(edits)
+                        ? Optional.of(type.cast(edits))
+                        : Optional.empty();
+                }
+            });
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        var area = new Rect(leftPos + 9, topPos + 26, BasicFilterMenu.WIDTH,
+            menu.contentHeight);
+        fragment.place(area.x(), area.y(), area);
+    }
+
+    @Override
+    protected void renderBg(GuiGraphics g, float partialTick, int mouseX,
+        int mouseY) {
+        g.blit(CHEST, leftPos, topPos, 0, 0, imageWidth, 17);
+        int bottom = 30 + menu.contentHeight;
+        for (int y = 17; y < bottom; y += 10)
+            g.blit(CHEST, leftPos, topPos + y, 0, 5, imageWidth,
+                Math.min(10, bottom - y));
+        g.blit(CHEST, leftPos, topPos + bottom, 0, 126, imageWidth, 96);
+        ElementDrawing.sprite(g, "slot",
+            new Rect(leftPos + 7, topPos + 5, 18, 18));
+        fragment.render(g, mouseX, mouseY);
+    }
+
+    @Override
+    public void render(GuiGraphics g, int x, int y, float partialTick) {
+        super.render(g, x, y, partialTick);
+        renderTooltip(g, x, y);
+        if (menu.getCarried().isEmpty()) {
+            var lines = fragment.tooltip(x, y);
+            if (!lines.isEmpty())
+                g.renderComponentTooltip(font, lines, x, y);
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(double x, double y, int button) {
+        return fragment.click(x, y, button) || super.mouseClicked(x, y, button);
+    }
+
+    @Override
+    public boolean mouseReleased(double x, double y, int button) {
+        return fragment.release(x, y, button)
+            || super.mouseReleased(x, y, button);
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int modifiers) {
+        return fragment.key(key, scan, modifiers)
+            || super.keyPressed(key, scan, modifiers);
+    }
+
+    @Override
+    public void removed() {
+        fragment.removed();
+        super.removed();
+    }
+}

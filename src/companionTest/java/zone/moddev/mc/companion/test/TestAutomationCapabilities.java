@@ -37,12 +37,21 @@ public final class TestAutomationCapabilities {
                 LOOKUPS.merge(chest.getBlockPos(), 1, Integer::sum);
                 return new ItemStackHandler(1);
             });
-        event.registerItem(AddonCapabilities.ADDON,
-            (stack, context) -> item -> {
-                SPECIFICATIONS.incrementAndGet();
-                return new AddonSpec(
-                    ResourceLocation.parse("mmdlib_companion:test_puller"),
-                    ResourceType.ITEMS, IoMode.INPUT, 8, 20, 4, false);
-            }, Items.BLAZE_ROD);
+        var spec = new AddonSpec(
+            ResourceLocation.parse("mmdlib_companion:test_puller"),
+            ResourceType.ITEMS, IoMode.INPUT, 8, 20, 4, false);
+        event.registerItem(AddonCapabilities.TRANSFER, (stack, context) -> spec,
+            Items.BLAZE_ROD);
+        event.registerItem(AddonCapabilities.ADDON, (stack, context) -> {
+            SPECIFICATIONS.incrementAndGet();
+            return item -> spec.resource();
+        }, Items.BLAZE_ROD);
+        // This fixture deliberately exposes only the child-slot capability.
+        event.registerItem(AddonCapabilities.FILTER,
+            (stack,
+                context) -> zone.moddev.mc.companion.CompanionAddons.ITEM_FILTER
+                    .get().getDefaultInstance()
+                    .getCapability(AddonCapabilities.FILTER),
+            Items.PAPER);
     }
 }

@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [" C ", "PXP", " R "],
+  "key": {
+    "C": { "item": "minecraft:copper_ingot" },
+    "P": { "item": "minecraft:paper" },
+    "X": { "item": "minecraft:bucket" },
+    "R": { "item": "minecraft:redstone" }
+  },
+  "result": { "id": "mmdlib:basic_fluid_filter", "count": 1 }
+}

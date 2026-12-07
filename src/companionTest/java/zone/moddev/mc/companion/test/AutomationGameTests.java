@@ -2,8 +2,10 @@ package zone.moddev.mc.companion.test;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -21,6 +23,7 @@ import zone.moddev.mc.lib.api.automation.AutomationTransfers;
 import zone.moddev.mc.lib.api.automation.ResourceType;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
+import zone.moddev.mc.lib.common.item.BasicTransferModules;
 import zone.moddev.mc.lib.gui.runtime.AutomationMenu;
 import zone.moddev.mc.lib.gui.runtime.AutomationNetwork;
 import zone.moddev.mc.lib.gui.runtime.MachineMenu;
@@ -39,6 +42,43 @@ public final class AutomationGameTests {
     private static void require(boolean b, String s) {
         if (!b)
             throw new AssertionError(s);
+    }
+
+    @GameTest(template = "empty")
+    public static void libraryPullerWorksWithoutPipeMod(GameTestHelper h) {
+        var machine = place(h);
+        var a = machine.automation;
+        var pos = machine.getBlockPos().north();
+        h.getLevel().setBlock(pos, Blocks.CHEST.defaultBlockState(), 3);
+        var chest = (ChestBlockEntity) h.getLevel().getBlockEntity(pos);
+        chest.setItem(0, new ItemStack(Items.DIRT, 4));
+        chest.setItem(1, new ItemStack(Items.DIAMOND, 4));
+        var puller = new ItemStack(BuiltInRegistries.ITEM
+            .get(BasicTransferModules.ITEM_PULLER.type()));
+        require(puller.getCapability(AddonCapabilities.CONFIGURABLE) == null,
+            "The basic puller has no network-specific settings");
+        var filter = new ItemStack(BuiltInRegistries.ITEM
+            .get(ResourceLocation.parse("mmdlib:basic_item_filter")));
+        require(
+            a.slots().insertItem(0, puller, false).isEmpty()
+                && a.slots()
+                    .insertItem(AutomationInventory.filterSlot(0, 0), filter,
+                        false)
+                    .isEmpty()
+                && a.edit(0, 0, a.generation(0, 0), a.revision(0, 0), "samples",
+                    0, "sample", new ItemStack(Items.DIAMOND),
+                    h.getLevel().registryAccess()),
+            "Install filtered basic puller");
+        a.group(0).sides().set(RelativeFace.FRONT, IoMode.INPUT);
+        h.runAfterDelay(22, () -> {
+            require(
+                machine.items.getStackInSlot(0).is(Items.DIAMOND)
+                    && machine.items.getStackInSlot(0).getCount() == 4
+                    && chest.getItem(0).getCount() == 4
+                    && chest.getItem(1).isEmpty(),
+                "A basic puller moves only matching items directly without a network or power");
+            h.succeed();
+        });
     }
 
     @GameTest(template = "empty")

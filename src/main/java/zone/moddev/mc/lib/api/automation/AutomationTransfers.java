@@ -24,6 +24,24 @@ import zone.moddev.mc.lib.api.capabilities.*;
  * disagree with their simulation.
  */
 public final class AutomationTransfers {
+    /**
+     * Optional neighbour integration for asynchronous inventories. A scoped
+     * view lasts for one operation only. The cached capability is never
+     * reconfigured. Requests are explicit, never triggered by extraction
+     * simulations.
+     */
+    public interface Endpoint {
+        Object view(AutomationInventory inventory, int group, int column,
+            boolean input);
+
+        /**
+         * Return true if a future delivery was requested or is already pending.
+         */
+        default boolean request(int max) {
+            return false;
+        }
+    }
+
     public interface Transport<T> {
         BlockCapability<T, Direction> capability();
 
@@ -279,8 +297,11 @@ public final class AutomationTransfers {
             var addon = stack.getCapability(AddonCapabilities.ADDON);
             var state = inventory.existingTransferState(group.id(), c);
             boolean pending = state != null && pending(group.type(), state);
-            AddonSpec spec = addon == null ? null : addon.specification(stack);
-            if (!pending && (spec == null || !spec.accepts(group)))
+            var spec = addon == null
+                ? null
+                : stack.getCapability(AddonCapabilities.TRANSFER);
+            if (!pending && (spec == null || !spec.accepts(group)
+                || !addon.accepts(stack, group)))
                 continue;
             if (state == null)
                 state = inventory.transferState(group.id(), c);
@@ -298,8 +319,10 @@ public final class AutomationTransfers {
             if (!pending && !filter.isEmpty()
                 && (predicate == null || !addon.acceptsFilter(stack, filter)))
                 continue;
-            Predicate<Object> accepts = value -> predicate == null
-                || predicate.matches(filter, value, level.registryAccess());
+            Predicate<Object> accepts = value -> inventory.acceptsResource(g,
+                value)
+                && (predicate == null || predicate.matches(filter, value,
+                    level.registryAccess()));
             int first = state.getInt("face");
             boolean both = !pending && spec.direction() == IoMode.BOTH;
             for (int offset = 0; offset < (both ? 12 : 6); offset++) {
@@ -316,8 +339,12 @@ public final class AutomationTransfers {
                     : !group.mode(direction).canExtract()))
                     continue;
                 var transport = TRANSPORTS.get(group.type());
-                if (transport == null || (!(pending && input) && inventory
-                    .neighbour(transport.capability(), direction) == null))
+                if (transport == null)
+                    continue;
+                Object remote = pending && input
+                    ? null
+                    : inventory.neighbour(transport.capability(), direction);
+                if (!(pending && input) && remote == null)
                     continue;
                 if (!pending) {
                     state.putBoolean("input", input);
@@ -325,13 +352,18 @@ public final class AutomationTransfers {
                     state.putInt("batch", batch);
                     state.putInt("face", face);
                 }
+                if (remote instanceof Endpoint endpoint) {
+                    remote = endpoint.view(inventory, g, c, input);
+                    if (remote == null)
+                        continue;
+                }
                 long reserved = cost * max;
                 if (reserved > 0 && (power == null || !power.reserve(reserved)))
                     break;
                 int moved;
                 try {
-                    moved = move(group, inventory, direction, input, pending,
-                        max, accepts, state);
+                    moved = move(group, remote, inventory, direction, input,
+                        pending, max, accepts, state);
                 } catch (RuntimeException failure) {
                     inventory.refund(power, reserved);
                     inventory.owner().setChanged();
@@ -339,6 +371,11 @@ public final class AutomationTransfers {
                 }
                 inventory.refund(power, reserved - cost * moved);
                 inventory.owner().setChanged();
+                if (input && !pending && moved == 0
+                    && !pending(group.type(), state)
+                    && remote instanceof Endpoint endpoint
+                    && endpoint.request(max))
+                    break;
                 if (moved > 0 || (pending && input)
                     || (!pending && pending(group.type(), state))) {
                     if (!pending(group.type(), state))
@@ -350,7 +387,7 @@ public final class AutomationTransfers {
     }
 
     @SuppressWarnings("unchecked")
-    private static <T> int move(ResourceGroup<T> group,
+    private static <T> int move(ResourceGroup<T> group, Object remote,
         AutomationInventory inventory, Direction direction, boolean input,
         boolean pending, int max, Predicate<Object> filter,
         CompoundTag escrow) {
@@ -361,7 +398,7 @@ public final class AutomationTransfers {
         if (pending && input)
             return transport.deliver(group.port(null), max, escrow,
                 level.registryAccess());
-        T neighbour = inventory.neighbour(transport.capability(), direction);
+        T neighbour = group.type().handlerType().cast(remote);
         if (neighbour == null)
             return 0;
         if (pending)

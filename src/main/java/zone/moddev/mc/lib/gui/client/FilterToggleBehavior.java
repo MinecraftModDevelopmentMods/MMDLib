@@ -48,8 +48,16 @@ final class FilterToggleBehavior implements ElementBehavior {
             .getBoolean(element.id());
         ElementDrawing.sprite(g,
             c.hovered() ? "button_flat_highlighted" : "button_flat", r);
+        boolean labelled = r.width() > 30;
+        int iconX = labelled ? 2 : (r.width() - 10) / 2;
         g.blitSprite(selected ? element.selectedIcon() : element.icon(),
-            r.x() + 2, r.y() + 2, 10, 10);
+            r.x() + iconX, r.y() + (r.height() - 10) / 2, 10, 10);
+        if (labelled)
+            g.drawCenteredString(
+                net.minecraft.client.Minecraft.getInstance().font,
+                selected ? element.selectedTooltip() : element.tooltip(),
+                r.x() + (r.width() + 12) / 2, r.y() + (r.height() - 8) / 2,
+                0xffffffff);
         if (selected && element.icon().equals(element.selectedIcon()))
             g.fill(r.x() + 3, r.bottom() - 3, r.right() - 3, r.bottom() - 2,
                 0xffeeeeee);

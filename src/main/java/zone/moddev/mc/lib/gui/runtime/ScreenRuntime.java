@@ -14,6 +14,7 @@ import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
+import zone.moddev.mc.lib.common.item.BasicFilterMenu;
 import zone.moddev.mc.lib.gui.Screens;
 
 /** Registration and explicit block-right-click opening. */
@@ -22,6 +23,9 @@ public final class ScreenRuntime {
         .create(Registries.MENU, "mmdlib");
     public static final DeferredHolder<MenuType<?>, MenuType<MachineMenu>> MENUS = REGISTER
         .register("machine", () -> IMenuTypeExtension.create(MachineMenu::new));
+    public static final DeferredHolder<MenuType<?>, MenuType<BasicFilterMenu>> BASIC_ADDON = REGISTER
+        .register("basic_addon",
+            () -> IMenuTypeExtension.create(BasicFilterMenu::client));
     public static zone.moddev.mc.lib.gui.layout.TextMeasure textMeasure = text -> text
         .key().length() * 6;
 

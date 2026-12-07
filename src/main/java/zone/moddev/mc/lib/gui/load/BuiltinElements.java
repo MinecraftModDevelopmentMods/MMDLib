@@ -208,6 +208,8 @@ public final class BuiltinElements {
         .of(ContainerSlotElement.class);
     public static final ElementType<FilterControl.Box> FILTER_BOX = ElementType
         .of(FilterControl.Box.class);
+    public static final ElementType<FilterControl.DyePalette> DYE_PALETTE = ElementType
+        .of(FilterControl.DyePalette.class);
     public static final ElementType<FilterControl.Toggle> FILTER_TOGGLE = ElementType
         .of(FilterControl.Toggle.class);
     public static final ElementType<FilterControl.Number> FILTER_NUMBER = ElementType

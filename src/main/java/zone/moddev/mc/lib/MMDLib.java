@@ -176,6 +176,7 @@ public class MMDLib {
     public MMDLib(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER,
             MMDLibConfig.SERVER_SPEC);
+        zone.moddev.mc.lib.common.item.BasicTransferModules.register(modBus);
         zone.moddev.mc.lib.gui.runtime.ScreenRuntime.register(modBus);
         zone.moddev.mc.lib.machine.neoforge.MachineContent.register(modBus);
         zone.moddev.mc.lib.common.runtime.ModCreativeTabs.register(modBus);
@@ -281,6 +282,7 @@ public class MMDLib {
             .getNamespace().equals(MODID)).forEach(runtime::queue);
         runtime.blockEntityHandles().values()
             .forEach(handle -> handle.register(machineTypes));
+        zone.moddev.mc.lib.gui.load.AddonEditors.install(roots);
         zone.moddev.mc.lib.machine.neoforge.MachineContent.load(roots);
         zone.moddev.mc.lib.gui.runtime.ScreenRuntime.validate();
         LOGGER.info(

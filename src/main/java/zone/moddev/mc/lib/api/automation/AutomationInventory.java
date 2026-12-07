@@ -296,9 +296,8 @@ public final class AutomationInventory {
     public boolean filterSupported(int group, int column) {
         var stack = addon(group, column);
         var capability = stack.getCapability(AddonCapabilities.ADDON);
-        return capability != null
-            && capability.specification(stack).accepts(group(group))
-            && capability.specification(stack).filters();
+        return capability != null && capability.accepts(stack, group(group))
+            && capability.supportsFilters(stack);
     }
 
     public boolean accepts(int slot, ItemStack stack) {
@@ -322,19 +321,45 @@ public final class AutomationInventory {
             || slot % SLOTS_PER_GROUP >= COLUMNS || stack.isEmpty())
             return false;
         var capability = stack.getCapability(AddonCapabilities.ADDON);
-        if (capability == null)
-            return false;
-        var spec = capability.specification(stack);
-        if (!spec.accepts(group))
+        if (capability == null || !capability.accepts(stack, group))
             return false;
         int base = slot - slot % SLOTS_PER_GROUP;
         for (int c = 0; c < COLUMNS; c++) {
             if (base + c == slot)
                 continue;
             var other = contents.getStackInSlot(base + c);
-            var provider = other.getCapability(AddonCapabilities.ADDON);
+            if (conflicts(stack, other))
+                return false;
+        }
+        return true;
+    }
+
+    private static boolean conflicts(ItemStack stack, ItemStack other) {
+        if (stack.isEmpty() || other.isEmpty())
+            return false;
+        var first = stack.getCapability(AddonCapabilities.TRANSFER);
+        var second = other.getCapability(AddonCapabilities.TRANSFER);
+        if (first == null || second == null || !first.conflictsWith(second))
+            return false;
+        var a = stack.getCapability(AddonCapabilities.ADDON);
+        var b = other.getCapability(AddonCapabilities.ADDON);
+        return a != null && b != null
+            && !(a.allowsParallel(stack) && b.allowsParallel(other));
+    }
+
+    /** Top-row filters constrain the entire group, including passive I/O. */
+    public boolean acceptsResource(int group, Object value) {
+        for (int c = 0; c < COLUMNS; c++) {
+            var stack = addon(group, c);
+            if (stack.isEmpty())
+                continue;
+            var provider = stack.getCapability(AddonCapabilities.ADDON);
             if (provider != null
-                && spec.conflictsWith(provider.specification(other)))
+                && provider.resource(stack) == group(group).type()
+                && !provider.acceptsResource(stack, value,
+                    owner.getLevel() == null
+                        ? null
+                        : owner.getLevel().registryAccess()))
                 return false;
         }
         return true;
@@ -386,20 +411,19 @@ public final class AutomationInventory {
     public void revalidate() {
         for (int g = dirtyGroups.nextSetBit(0); g >= 0; g = dirtyGroups
             .nextSetBit(g + 1)) {
-            var claimed = new ArrayList<AddonSpec>();
+            var claimed = new ArrayList<ItemStack>();
             for (int c = 0; c < COLUMNS; c++) {
                 var stack = addon(g, c);
                 var provider = stack.getCapability(AddonCapabilities.ADDON);
                 if (provider != null) {
-                    var spec = provider.specification(stack);
-                    if (claimed.stream().anyMatch(spec::conflictsWith)) {
+                    if (claimed.stream().anyMatch(s -> conflicts(stack, s))) {
                         // Keep the first role after reload; recover duplicates
                         // and their attached
                         // filters.
                         recovery.add(stack.copy());
                         slots.setStackInSlot(addonSlot(g, c), ItemStack.EMPTY);
                     } else
-                        claimed.add(spec);
+                        claimed.add(stack);
                 }
                 if (!filter(g, c).isEmpty() && addon(g, c).isEmpty())
                     detach(g, c);
@@ -412,24 +436,46 @@ public final class AutomationInventory {
         long expectedRevision, String control, int entry, String value,
         ItemStack cursor, HolderLookup.Provider registries) {
         if (group < 0 || group >= groups.size() || column < 0
-            || column >= COLUMNS
-            || generation(group, column) != expectedGeneration
-            || revision(group, column) != expectedRevision
-            || !filterSupported(group, column))
+            || column >= COLUMNS)
             return false;
-        var original = filter(group, column);
-        var capability = original.getCapability(AddonCapabilities.FILTER);
-        if (capability == null
-            || !acceptsFilter(addon(group, column), original))
+        return editAddon(group,
+            filterSupported(group, column) ? COLUMNS + column : column,
+            expectedGeneration, expectedRevision, control, entry, value, cursor,
+            registries);
+    }
+
+    /**
+     * The local slot selects the exact parent or attachment, even if both
+     * provide editors.
+     */
+    public boolean editAddon(int group, int local, long expectedGeneration,
+        long expectedRevision, String control, int entry, String value,
+        ItemStack cursor, HolderLookup.Provider registries) {
+        if (group < 0 || group >= groups.size() || local < 0
+            || local >= SLOTS_PER_GROUP || entry < 0 || entry >= 256
+            || value.length() > 256 || control.length() > 64)
+            return false;
+        int column = local % COLUMNS;
+        if (generation(group, column) != expectedGeneration
+            || revision(group, column) != expectedRevision)
+            return false;
+        int slot = group * SLOTS_PER_GROUP + local;
+        var original = slots.getStackInSlot(slot);
+        var provider = AddonCapabilities.configuration(original);
+        if (provider == null || !accepts(slot, original))
             return false;
         var candidate = original.copy();
-        if (!capability.edit(candidate, control, entry, value, cursor.copy(),
-            registries))
+        if (!provider.edit(candidate, control, entry, value, cursor.copy(),
+            registries) || candidate.getCount() != original.getCount()
+            || !candidate.is(original.getItem()) || !accepts(slot, candidate))
+            return false;
+        if (local < COLUMNS && !filter(group, column).isEmpty()
+            && !acceptsFilter(candidate, filter(group, column)))
             return false;
         // A config edit is not an identity replacement.
         loading = true;
         try {
-            slots.setStackInSlot(filterSlot(group, column), candidate);
+            slots.setStackInSlot(slot, candidate);
         } finally {
             loading = false;
         }

@@ -54,7 +54,7 @@ public interface FilterControl extends Element {
      * Server-only candidate data, after the host has authorized the attachment
      * and revision.
      */
-    record Edit(InventoryFilter provider, ItemStack filter,
+    record Edit(ConfigurableAddon provider, ItemStack filter,
         CompoundTag configuration, int index, String value, ItemStack cursor,
         HolderLookup.Provider registries) {
     }
@@ -67,16 +67,64 @@ public interface FilterControl extends Element {
         return false;
     }
 
+    /**
+     * An eight-by-two palette, storing the selected dye ID in the named field.
+     */
+    class DyePalette implements FilterControl {
+        private final String id;
+
+        public DyePalette(String id) {
+            this.id = Objects.requireNonNull(id);
+        }
+
+        public String id() {
+            return id;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other != null && getClass() == other.getClass()
+                && id.equals(((DyePalette) other).id);
+        }
+
+        @Override
+        public int hashCode() {
+            return id.hashCode();
+        }
+
+        public int[] measure(TextMeasure text) {
+            return new int[]{144, 36};
+        }
+        public boolean edit(Edit edit) {
+            if (edit.index() < 0 || edit.index() >= 16
+                || !edit.value().isEmpty())
+                return false;
+            edit.configuration().putInt(id, edit.index());
+            return true;
+        }
+    }
+
     class Toggle implements FilterControl {
         private final String id;
         private final ResourceLocation icon;
         private final ResourceLocation selectedIcon;
         private final Component tooltip;
         private final Component selectedTooltip;
+        private final int width, height;
 
         public Toggle(String id, ResourceLocation icon,
             ResourceLocation selectedIcon, Component tooltip,
             Component selectedTooltip) {
+            this(id, icon, selectedIcon, tooltip, selectedTooltip, 14, 14);
+        }
+
+        public Toggle(String id, ResourceLocation icon,
+            ResourceLocation selectedIcon, Component tooltip,
+            Component selectedTooltip, int width, int height) {
+            if (width < 14 || height < 14 || width > 256 || height > 256)
+                throw new IllegalArgumentException("Invalid toggle dimensions");
+            this.width = width;
+            this.height = height;
             this.id = id;
             this.icon = icon;
             this.selectedIcon = selectedIcon;
@@ -89,7 +137,7 @@ public interface FilterControl extends Element {
         }
 
         public int[] measure(TextMeasure text) {
-            return new int[]{14, 14};
+            return new int[]{width, height};
         }
 
         public boolean stretchX() {
@@ -129,7 +177,8 @@ public interface FilterControl extends Element {
             if (object == null || getClass() != object.getClass())
                 return false;
             var other = (Toggle) object;
-            return java.util.Objects.equals(id, other.id)
+            return width == other.width && height == other.height
+                && java.util.Objects.equals(id, other.id)
                 && java.util.Objects.equals(icon, other.icon)
                 && java.util.Objects.equals(selectedIcon, other.selectedIcon)
                 && java.util.Objects.equals(tooltip, other.tooltip)
@@ -139,7 +188,7 @@ public interface FilterControl extends Element {
 
         @Override
         public int hashCode() {
-            int hash = 0;
+            int hash = 31 * width + height;
             hash = 31 * hash + java.util.Objects.hashCode(id);
             hash = 31 * hash + java.util.Objects.hashCode(icon);
             hash = 31 * hash + java.util.Objects.hashCode(selectedIcon);
@@ -152,7 +201,8 @@ public interface FilterControl extends Element {
         public String toString() {
             return "Toggle[id=" + id + ", icon=" + icon + ", selectedIcon="
                 + selectedIcon + ", tooltip=" + tooltip + ", selectedTooltip="
-                + selectedTooltip + "]";
+                + selectedTooltip + ", width=" + width + ", height=" + height
+                + "]";
         }
     }
 
@@ -474,7 +524,8 @@ public interface FilterControl extends Element {
             if (!edit.value().equals("sample") && !edit.value().equals("clear"))
                 return false;
             if (edit.index() < 0 || edit.index() >= count
-                || resource != edit.provider().resource(edit.filter()))
+                || !(edit.provider() instanceof InventoryFilter filter)
+                || resource != filter.resource(edit.filter()))
                 return false;
             var entries = edit.configuration().getList(id, Tag.TAG_STRING)
                 .copy();
@@ -482,7 +533,7 @@ public interface FilterControl extends Element {
                 entries.add(StringTag.valueOf(""));
             String sample = edit.value().equals("clear")
                 ? ""
-                : edit.provider().sample(edit.filter(), edit.cursor(),
+                : filter.sample(edit.filter(), edit.cursor(),
                     edit.registries());
             if (!edit.value().equals("clear") && sample.isEmpty())
                 return false;

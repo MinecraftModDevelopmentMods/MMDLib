@@ -258,6 +258,18 @@ public final class MachineResources {
         recipes = builder.build();
         automation = new AutomationInventory(owner,
             bindings.values().stream().map(Binding::group).toList());
+        for (var binding : bindings.values()) {
+            int group = automation.index(binding.group.id());
+            for (int member : binding.group.members()) {
+                if (binding.storage instanceof ItemStore items)
+                    items.storage(member).automationRule(
+                        items.localSlot(member),
+                        stack -> automation.acceptsResource(group, stack));
+                else if (binding.storage instanceof FluidStorage fluids)
+                    fluids.automationRule(member,
+                        stack -> automation.acceptsResource(group, stack));
+            }
+        }
         installRecipeAdmission();
         return this;
     }

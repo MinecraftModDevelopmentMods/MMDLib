@@ -9,9 +9,9 @@ import zone.moddev.mc.companion.CompanionAddons;
 import zone.moddev.mc.companion.ProcessorEntity;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
+import zone.moddev.mc.lib.gui.client.AddonDialog;
 import zone.moddev.mc.lib.gui.client.MachineScreen;
 import zone.moddev.mc.lib.gui.layout.AutomationLayout;
-import zone.moddev.mc.lib.gui.layout.SideDrawerLayout;
 import zone.moddev.mc.lib.gui.model.containers.PlayerInventoryElement;
 import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
 
@@ -143,36 +143,27 @@ final class AutomationClientSmoke {
             return false;
         }
         if (stage == 3) {
-            if (a.editor() != 0)
+            if (a
+                .editor() != zone.moddev.mc.lib.api.automation.AutomationInventory.COLUMNS)
                 throw new AssertionError("Filter editor opens");
-            var exclusions = screen.exclusions();
-            var ownExclusions = screen.drawers().entries().stream().filter(
-                zone.moddev.mc.lib.gui.client.SideConfigDrawer.class::isInstance)
-                .findFirst().orElseThrow().exclusions();
-            if (ownExclusions.size() != 2
-                || !exclusions.containsAll(ownExclusions))
+            var popup = screen.addonBounds().orElseThrow();
+            var inventory = screen.layout
+                .region(PlayerInventoryElement.INVENTORY).orElseThrow();
+            if (!screen.exclusions().contains(popup)
+                || popup.bottom() > screen.guiTop() + inventory.y()
+                || popup.right() > screen.panelBounds().right())
                 throw new AssertionError(
-                    "Filter must remain inside the existing drawer exclusion");
-            var drawer = automationBounds(screen);
-            if (drawer.y() != screen.guiTop() + SideDrawerLayout.MARGIN
-                || drawer.height() <= compactHeight
-                || drawer.bottom() <= screen.panelBounds().bottom()
-                || drawer.bottom() > screen.drawerBottom())
-                throw new AssertionError(
-                    "A large filter should grow beyond the panel when the screen permits it");
+                    "Filter floats over the panel and leaves player slots clear");
             Screenshot.grab(mc.gameDirectory, "automation-filter-grid.png",
                 mc.getMainRenderTarget(), m -> {
                 });
             screen.resize(mc, screen.width, 360);
-            var limited = automationBounds(screen);
-            if (limited.bottom() != screen.drawerBottom())
-                throw new AssertionError(
-                    "The growing drawer must stop at the screen margin");
-            if (!screen.mouseScrolled(limited.x() + 40, limited.bottom() - 20,
+            var limited = screen.addonBounds().orElseThrow();
+            if (!screen.mouseScrolled(limited.x() + 40, limited.bottom() - 12,
                 0, -2))
                 throw new AssertionError(
-                    "The embedded filter grid must scroll inside the drawer");
-            a.send("edit", 0, 0, "deny", 0, "");
+                    "The filter dialog handles its own scroll");
+            a.submitAddon("deny", 0, "");
             stage++;
             return false;
         }
@@ -276,7 +267,7 @@ final class AutomationClientSmoke {
                     entries.add(net.minecraft.nbt.StringTag.valueOf(item));
                 config.put("samples", entries);
                 provider.configure(filter, config);
-                machine.automation.slots().setStackInSlot(4, filter);
+                machine.automation.slots().setStackInSlot(1, filter);
                 player.containerMenu.broadcastChanges();
             });
             a.send("select", 0, -1, "", 0, "");
@@ -284,17 +275,22 @@ final class AutomationClientSmoke {
             return false;
         }
         if (stage == 10) {
-            if (!a.filter(0, 0).is(CompanionAddons.ITEM_FILTER.get()))
+            if (!a.addon(0, 1).is(CompanionAddons.ITEM_FILTER.get()))
                 return false;
-            toggleFilter(screen);
+            var drawer = automationBounds(screen);
+            var button = AddonDialog.buttonBelow(AutomationLayout.addon(1))
+                .offset(drawer.x(), drawer.y());
+            if (!screen.mouseClicked(button.x() + 4, button.y() + 4, 0))
+                throw new AssertionError(
+                    "A direct filter has a configuration button");
             stage++;
             return false;
         }
         if (stage == 11) {
-            var provider = a.filter(0, 0).getCapability(
+            var provider = a.addon(0, 1).getCapability(
                 zone.moddev.mc.lib.api.automation.AddonCapabilities.FILTER);
             var samples = zone.moddev.mc.lib.api.automation.FilterControl
-                .flatten(provider.controls(a.filter(0, 0))).stream()
+                .flatten(provider.controls(a.addon(0, 1))).stream()
                 .filter(
                     c -> c instanceof zone.moddev.mc.lib.api.automation.FilterControl.Samples)
                 .map(
@@ -306,26 +302,30 @@ final class AutomationClientSmoke {
             Screenshot.grab(mc.gameDirectory, "automation-filter-whitelist.png",
                 mc.getMainRenderTarget(), m -> {
                 });
-            var drawer = automationBounds(screen);
-            if (!screen.mouseClicked(
-                drawer.x() + AutomationLayout.EDITOR_X + 10,
-                drawer.y() + AutomationLayout.EDITOR_Y
-                    + AutomationLayout.EDITOR_PADDING + 5,
-                0))
-                throw new AssertionError(
-                    "Header-free mode toggle accepts clicks");
+            var popup = screen.addonBounds().orElseThrow();
+            if (!screen.mouseClicked(popup.x() + 12, popup.y() + 31, 0))
+                throw new AssertionError("Mode toggle accepts clicks");
             stage++;
             return false;
         }
         if (stage == 12) {
-            var provider = a.filter(0, 0).getCapability(
+            var provider = a.addon(0, 1).getCapability(
                 zone.moddev.mc.lib.api.automation.AddonCapabilities.FILTER);
-            if (!provider.configuration(a.filter(0, 0)).getBoolean("deny"))
+            if (!provider.configuration(a.addon(0, 1)).getBoolean("deny"))
                 throw new AssertionError(
                     "Mode toggle changes whitelist to blacklist without collapsing editor");
             Screenshot.grab(mc.gameDirectory, "automation-filter-blacklist.png",
                 mc.getMainRenderTarget(), m -> {
                 });
+            var popup = screen.addonBounds().orElseThrow();
+            screen.mouseClicked(popup.right() - 22, popup.y() + 11, 0);
+            stage++;
+            return false;
+        }
+        if (stage == 13) {
+            if (!a.open() || a.selected() != 0 || a.editor() != -1
+                || screen.addonBounds().isPresent())
+                throw new AssertionError("Back only closes the filter dialog");
             a.send("close", 0, -1, "", 0, "");
             stage++;
             return false;

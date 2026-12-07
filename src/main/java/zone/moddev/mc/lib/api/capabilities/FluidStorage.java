@@ -55,6 +55,13 @@ public class FluidStorage
     private final List<Role> roles = new ArrayList<>();
     private final List<String> tankIds = new ArrayList<>();
     private final BitSet openDrains = new BitSet();
+    private final List<Predicate<FluidStack>> automationRules = new ArrayList<>();
+
+    /** Applies only to external views, never to internal processing. */
+    public void automationRule(int tank, Predicate<FluidStack> rule) {
+        automationRules.set(tank, rule);
+    }
+
     private final List<Predicate<FluidStack>> insertionRules = new ArrayList<>();
     private final ListTag recovery = new ListTag();
     private final ReservationPlans<TankPlan> plans = new ReservationPlans<>(0,
@@ -143,6 +150,7 @@ public class FluidStorage
         roles.add(role);
         tankIds.add(null);
         insertionRules.add(fluid -> true);
+        automationRules.add(fluid -> true);
         plans.add();
         revision++;
         return tanks.size() - 1;
@@ -370,6 +378,7 @@ public class FluidStorage
             public boolean isFluidValid(int tank, FluidStack stack) {
                 return inRange(tank) && mode.apply(tank).canInsert()
                     && roles.get(tank).canInsert()
+                    && automationRules.get(tank).test(stack)
                     && FluidStorage.this.isFluidValid(tank, stack);
             }
 
@@ -377,21 +386,24 @@ public class FluidStorage
             public int fill(FluidStack resource, FluidAction action) {
                 return FluidStorage.this.fill(resource, action,
                     tank -> roles.get(tank).canInsert()
-                        && mode.apply(tank).canInsert());
+                        && mode.apply(tank).canInsert()
+                        && automationRules.get(tank).test(resource));
             }
 
             @Override
             public FluidStack drain(FluidStack resource, FluidAction action) {
                 return FluidStorage.this.drain(resource, action,
                     tank -> roles.get(tank).canExtract()
-                        && mode.apply(tank).canExtract());
+                        && mode.apply(tank).canExtract() && automationRules
+                            .get(tank).test(getFluidInTank(tank)));
             }
 
             @Override
             public FluidStack drain(int maxDrain, FluidAction action) {
                 return FluidStorage.this.drain(maxDrain, action,
                     tank -> roles.get(tank).canExtract()
-                        && mode.apply(tank).canExtract());
+                        && mode.apply(tank).canExtract() && automationRules
+                            .get(tank).test(getFluidInTank(tank)));
             }
         };
     }

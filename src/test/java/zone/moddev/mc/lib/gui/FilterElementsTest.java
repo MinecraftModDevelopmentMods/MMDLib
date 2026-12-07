@@ -15,6 +15,7 @@ import net.minecraft.world.item.ItemStack;
 
 import org.junit.jupiter.api.Test;
 
+import zone.moddev.mc.lib.api.automation.ConfigurableAddon;
 import zone.moddev.mc.lib.api.automation.FilterControl;
 import zone.moddev.mc.lib.api.automation.InventoryFilter;
 import zone.moddev.mc.lib.api.automation.ResourceType;
@@ -85,6 +86,41 @@ class FilterElementsTest {
         boolean edit(String id, int entry, String value) {
             return edit(null, id, entry, value, null, null);
         }
+    }
+
+    @Test
+    void nonFilterAddonCombinesPaletteAndCustomControl() {
+        var addon = new ConfigurableAddon() {
+            CompoundTag saved = new CompoundTag();
+            public ResourceLocation editorType(ItemStack stack) {
+                return ResourceLocation.parse("test:multi");
+            }
+            public FilterControl controls(ItemStack stack) {
+                return new FilterControl.Box("root", false,
+                    List.of(new FilterControl.DyePalette("accent"),
+                        new ModControl("confirm")));
+            }
+            public boolean hasConfiguration(ItemStack stack) {
+                return !saved.getBoolean("confirm");
+            }
+            public Button button(ItemStack stack) {
+                return new Button(0xff123456, Component.literal("Custom"));
+            }
+            public CompoundTag configuration(ItemStack stack) {
+                return saved.copy();
+            }
+            public void configure(ItemStack stack, CompoundTag value) {
+                saved = value.copy();
+            }
+        };
+        assertTrue(addon.hasConfiguration(null));
+        assertEquals(0xff123456, addon.button(null).colour());
+        assertFalse(addon.edit(null, "channel", 4, "", null, null));
+        assertFalse(addon.edit(null, "accent", 16, "", null, null));
+        assertTrue(addon.edit(null, "accent", 9, "", null, null));
+        assertTrue(addon.edit(null, "confirm", 0, "accept", null, null));
+        assertEquals(9, addon.saved.getInt("accent"));
+        assertFalse(addon.hasConfiguration(null));
     }
 
     @Test
