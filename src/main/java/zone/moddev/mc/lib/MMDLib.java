@@ -68,6 +68,9 @@ public class MMDLib {
      */
     public static final DeferredRegister<Item> ITEMS = DeferredRegister
         .create(Registries.ITEM, MODID);
+    public static final net.neoforged.neoforge.registries.DeferredHolder<Item, zone.moddev.mc.lib.common.item.MMDWrenchItem> MMD_WRENCH = ITEMS
+        .register("mmd_wrench",
+            zone.moddev.mc.lib.common.item.MMDWrenchItem::new);
     public static final net.neoforged.neoforge.registries.DeferredHolder<Item, zone.moddev.mc.lib.common.item.GearboxUpgradeItem> GEARBOX_UPGRADE = ITEMS
         .register("gearbox_upgrade",
             zone.moddev.mc.lib.common.item.GearboxUpgradeItem::new);
@@ -177,6 +180,17 @@ public class MMDLib {
         container.registerConfig(ModConfig.Type.SERVER,
             MMDLibConfig.SERVER_SPEC);
         zone.moddev.mc.lib.common.item.BasicTransferModules.register(modBus);
+        modBus.addListener((
+            net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent event) -> event
+                .registerItem(
+                    zone.moddev.mc.lib.machine.neoforge.BlockItemInteraction.CAPABILITY,
+                    (stack, ignored) -> MMD_WRENCH.get(), MMD_WRENCH.get()));
+        modBus.addListener((
+            net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) -> {
+            if (event.getTabKey().equals(
+                net.minecraft.world.item.CreativeModeTabs.TOOLS_AND_UTILITIES))
+                event.accept(MMD_WRENCH.get());
+        });
         zone.moddev.mc.lib.gui.runtime.ScreenRuntime.register(modBus);
         zone.moddev.mc.lib.machine.neoforge.MachineContent.register(modBus);
         zone.moddev.mc.lib.common.runtime.ModCreativeTabs.register(modBus);
