@@ -33,13 +33,23 @@ public final class TransferReservations<K, V> {
         if (entry != null && !entry.variant.equals(variant))
             return new Ticket(key, 0);
         long before = reserved(key);
-        long offer = before + Math.min(Long.MAX_VALUE - before, request);
-        long grant = Math.max(0,
-            Math.clamp(simulate.applyAsLong(offer), 0, offer) - before);
+        long grant = available(before, request, simulate);
         if (grant > 0)
             pending.computeIfAbsent(key,
                 k -> new Entry<>(variant)).amount += grant;
         return new Ticket(key, grant);
+    }
+    /**
+     * Calculate space against an existing in-flight snapshot without acquiring
+     * a ticket.
+     */
+    public static long available(long before, long request,
+        LongUnaryOperator simulate) {
+        if (before < 0 || request < 0)
+            throw new IllegalArgumentException();
+        long offer = before + Math.min(Long.MAX_VALUE - before, request);
+        return Math.max(0,
+            Math.clamp(simulate.applyAsLong(offer), 0, offer) - before);
     }
     public final class Ticket implements AutoCloseable {
         private final K key;
