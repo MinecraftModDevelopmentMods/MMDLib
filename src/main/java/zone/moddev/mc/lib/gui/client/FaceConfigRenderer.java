@@ -15,13 +15,15 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
+import zone.moddev.mc.lib.api.capabilities.RelativeFace;
+import zone.moddev.mc.lib.api.capabilities.SideConfig;
 import zone.moddev.mc.lib.gui.layout.Rect;
 
 /**
  * Shared neighbour model, tint and direction badges for face configuration
  * drawers.
  */
-final class FaceConfigRenderer {
+public final class FaceConfigRenderer {
     private final Minecraft mc = Minecraft.getInstance();
     private final Map<RenderType, RenderType> fadedNeighbours = new IdentityHashMap<>();
 
@@ -29,7 +31,7 @@ final class FaceConfigRenderer {
      * A fixed cross distinguishes machine restrictions from player-selected
      * Disabled.
      */
-    static void unavailable(GuiGraphics g, Rect r) {
+    public static void unavailable(GuiGraphics g, Rect r) {
         g.pose().pushPose();
         g.pose().translate(0, 0, 220);
         g.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1, 0xff8b8b8b);
@@ -45,7 +47,30 @@ final class FaceConfigRenderer {
         g.pose().popPose();
     }
 
-    Component render(GuiGraphics g, Rect r, BlockEntity entity,
+    /**
+     * Draws the six rotated neighbours and returns the selectable face under
+     * the pointer.
+     */
+    public java.util.Optional<RelativeFace> selector(GuiGraphics graphics,
+        int x, int y, BlockEntity owner, Direction front, SideConfig sides,
+        double mouseX, double mouseY) {
+        RelativeFace hit = null;
+        for (var face : RelativeFace.values()) {
+            var bounds = zone.moddev.mc.lib.gui.layout.AutomationLayout
+                .face(face.ordinal()).offset(x - 36, y - 7);
+            if (!sides.faceAvailable(face)) {
+                unavailable(graphics, bounds);
+                continue;
+            }
+            var mode = sides.get(face);
+            render(graphics, bounds, owner, face.toWorld(front),
+                mode.canInsert(), mode.canExtract());
+            if (bounds.contains(mouseX, mouseY))
+                hit = face;
+        }
+        return java.util.Optional.ofNullable(hit);
+    }
+    public Component render(GuiGraphics g, Rect r, BlockEntity entity,
         Direction direction, boolean input, boolean output) {
         boolean disabled = !input && !output;
         g.fill(r.x() + 1, r.y() + 1, r.right() - 1, r.bottom() - 1,
