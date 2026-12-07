@@ -8,20 +8,13 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 
-import zone.moddev.mc.lib.gui.layout.LayoutContext;
-import zone.moddev.mc.lib.gui.layout.TextMeasure;
-import zone.moddev.mc.lib.gui.model.Align;
 import zone.moddev.mc.lib.gui.model.Common;
 import zone.moddev.mc.lib.gui.model.Element;
-import zone.moddev.mc.lib.gui.model.containers.BoxElement;
-import zone.moddev.mc.lib.gui.model.containers.SelectiveContainer;
 import zone.moddev.mc.lib.gui.sync.ElementStateView;
 import zone.moddev.mc.lib.gui.sync.ElementSync;
-import zone.moddev.mc.lib.gui.sync.SynchronizedElement;
 import zone.moddev.mc.lib.machine.feature.ProcessorMachine;
 
-public final class WhenUpgradeElement extends BoxElement
-    implements SynchronizedElement, SelectiveContainer {
+public final class WhenUpgradeElement extends UpgradeSection {
 
     public static final ElementSync<Boolean> INSTALLED = ElementSync
         .field(ResourceLocation.parse("mmdlib:upgrade_installed"),
@@ -33,7 +26,7 @@ public final class WhenUpgradeElement extends BoxElement
     private final TagKey<Item> tag;
     public WhenUpgradeElement(Common common, String inventory,
         ResourceLocation tag, List<Element> children) {
-        super(common, true, 0, 2, Align.CENTER, children);
+        super(common, 0, children);
         this.inventory = inventory;
         this.tag = TagKey.create(Registries.ITEM, tag);
     }
@@ -44,15 +37,7 @@ public final class WhenUpgradeElement extends BoxElement
     public List<ElementSync<?>> synchronizedValues() {
         return List.of(INSTALLED);
     }
-    public boolean childVisible(Element child, ElementStateView state) {
+    protected boolean installed(ElementStateView state) {
         return state.get(this, INSTALLED);
-    }
-    public boolean collapsed(TextMeasure text) {
-        return !(text instanceof LayoutContext layout
-            && layout.state().get(this, INSTALLED));
-    }
-    @Override
-    public int[] measure(TextMeasure text) {
-        return collapsed(text) ? new int[]{0, 0} : super.measure(text);
     }
 }
