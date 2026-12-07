@@ -19,21 +19,29 @@ public record ToolSlot(String group, int slot, BooleanSupplier enabled,
     }
     public boolean use(MachineInventory inventory,
         UnaryOperator<ItemStack> wear, boolean simulate) {
-        var tools = inventory.items(group);
+        try (var tx = inventory.begin()) {
+            if (!stage(inventory.items(group), wear, tx))
+                return false;
+            if (!simulate)
+                tx.commit();
+            return true;
+        }
+    }
+    /**
+     * Join a larger operation. The enclosing transaction must roll back on
+     * failure.
+     */
+    public boolean stage(zone.moddev.mc.lib.machine.inventory.ItemGroup tools,
+        UnaryOperator<ItemStack> wear,
+        zone.moddev.mc.lib.machine.inventory.MachineTx tx) {
         var stack = tools.peek(slot);
         if (!allows(stack) || tools.free(slot) != 1 || stack.getCount() != 1)
             return false;
         var result = wear.apply(stack.copy());
         if (!result.isEmpty() && (result.getCount() != 1 || !allows(result)))
             return false;
-        try (var tx = inventory.begin()) {
-            if (tools.extract(slot, 1, tx) != 1
-                || (!result.isEmpty() && tools.insert(slot, result, tx) != 1))
-                return false;
-            if (!simulate)
-                tx.commit();
-            return true;
-        }
+        return tools.extract(slot, 1, tx) == 1
+            && (result.isEmpty() || tools.insert(slot, result, tx) == 1);
     }
     /**
      * Fixed wear for machine tools. Use a custom callback for enchantment-aware
