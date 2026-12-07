@@ -48,8 +48,17 @@ public final class ResourceNetwork<N> {
         result.addFirst(start);
         return List.copyOf(result);
     }
+    /**
+     * Breadth-first predecessor snapshot in visitation order. The root points
+     * to itself.
+     */
+    public Map<N, N> routes(N start) {
+        return loaded.test(start)
+            ? java.util.Collections.unmodifiableMap(search(start, null))
+            : Map.of();
+    }
     private Map<N, N> search(N start, N end) {
-        var previous = new HashMap<N, N>();
+        var previous = new java.util.LinkedHashMap<N, N>();
         var queue = new ArrayDeque<N>();
         previous.put(start, start);
         queue.add(start);
