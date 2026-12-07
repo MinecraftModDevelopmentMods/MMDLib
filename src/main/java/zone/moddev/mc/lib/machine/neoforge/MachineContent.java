@@ -100,6 +100,9 @@ public final class MachineContent {
         bus.addListener(MachineResourcePack::register);
         NeoForge.EVENT_BUS.addListener(GeneratedMachineRecipes::register);
         NeoForge.EVENT_BUS.addListener(MachineItemInteractions::secondaryUse);
+        NeoForge.EVENT_BUS.addListener(
+            net.neoforged.bus.api.EventPriority.LOWEST,
+            BlockItemInteraction::route);
     }
 
     public static Map<ResourceLocation, MachineDefinition> definitions() {

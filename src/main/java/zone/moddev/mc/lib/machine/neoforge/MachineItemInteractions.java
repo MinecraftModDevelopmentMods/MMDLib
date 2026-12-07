@@ -21,7 +21,11 @@ public final class MachineItemInteractions {
     private MachineItemInteractions() {
     }
 
-    private static BlockEntity owner(UseOnContext context) {
+    /**
+     * Resolve a loaded interaction owner, including a validated multiblock
+     * member.
+     */
+    public static BlockEntity owner(UseOnContext context) {
         var level = context.getLevel();
         var pos = context.getClickedPos();
         if (!level.hasChunkAt(pos))
