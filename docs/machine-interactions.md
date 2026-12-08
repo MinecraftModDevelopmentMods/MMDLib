@@ -4,7 +4,7 @@ The MMD Wrench (`mmdlib:mmd_wrench`) is available in Tools & Utilities. Craft it
 
 Shift + right-click in the air or on a block cycles Pickup → Rotate → Copy → Paste. Right-click a machine to apply the selected mode.
 
-* Pickup uses a portable machine's own pickup action. Ordinary machines give the player their block loot and drop contents through normal removal.
+* Pickup returns one non-stackable machine package. Place it in a clear location to restore the saved facing, inventory, tanks, energy, add-ons, settings and processor progress. A denied placement leaves the package intact. A package is consumed even in creative mode. Assembled multiblocks, operator-only data and oversized saves are excluded. Ordinary breaking and dedicated portable-item actions are unchanged.
 * Rotate advances to the next supported facing. Pickup and rotation skip assembled multiblocks.
 * Copy records relative side modes and redstone settings on this wrench, then selects Paste. Inventory contents, upgrades and stored resources stay in the machine.
 * Paste accepts a matching machine and group layout. You can apply the settings repeatedly.

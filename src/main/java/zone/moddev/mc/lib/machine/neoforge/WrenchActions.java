@@ -12,7 +12,6 @@ import net.neoforged.neoforge.common.CommonHooks;
 
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
-import zone.moddev.mc.lib.machine.feature.PortableStoredProcessor;
 
 /**
  * Server operations used by the MMD wrench. The interaction router checks build
@@ -29,29 +28,16 @@ public final class WrenchActions {
         if (machine.multiblock() != null || level.getBlockEntity(pos) != machine
             || !player.mayBuild() || !level.mayInteract(player, pos))
             return false;
-        if (machine instanceof DefinedMachineEntity defined
-            && defined.portable() != null) {
-            var processor = defined.screenFeatures()
-                .findProcessor(defined.definition.processor()).orElseThrow();
-            var result = processor.invoke(PortableStoredProcessor.PICKUP,
-                player);
-            result.message().ifPresent(
-                message -> player.displayClientMessage(message, true));
-            return result.accepted();
-        }
         if (CommonHooks
             .fireBlockBreak(level, player.gameMode.getGameModeForPlayer(),
                 player, pos, state)
             .isCanceled() || level.getBlockEntity(pos) != machine
             || level.getBlockState(pos) != state)
             return false;
-        var drops = Block.getDrops(state, level, pos, machine, player, tool);
-        if (drops.isEmpty() || !level.removeBlock(pos, false))
+        var packed = MachinePackageItem.pack(machine, level.registryAccess());
+        if (packed.isEmpty() || !machine.removeForPackaging())
             return false;
-        // Normal onRemove owns inventory drops. Only the block loot goes to the
-        // player.
-        for (var stack : drops)
-            player.getInventory().placeItemBackInInventory(stack);
+        player.getInventory().placeItemBackInInventory(packed);
         return true;
     }
     public static boolean rotate(BaseMachine machine) {

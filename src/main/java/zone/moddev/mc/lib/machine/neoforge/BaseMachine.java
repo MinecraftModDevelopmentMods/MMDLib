@@ -45,6 +45,22 @@ public abstract class BaseMachine extends BlockEntity
     zone.moddev.mc.lib.machine.multiblock.MultiblockController {
     public static final ResourceLocation SCREEN_TEMPLATE = ResourceLocation
         .parse("mmdlib:base_machine");
+    private boolean packaging;
+    @Override
+    public final boolean transferringContents() {
+        return packaging;
+    }
+    final boolean removeForPackaging() {
+        if (packaging || level == null || level.isClientSide()
+            || level.getBlockEntity(worldPosition) != this)
+            return false;
+        packaging = true;
+        try {
+            return level.removeBlock(worldPosition, false) && isRemoved();
+        } finally {
+            packaging = false;
+        }
+    }
     private static final String CLIENT_DATA = "mmdlib_machine";
 
     public final FeatureHost features = new FeatureHost(this::setChanged,

@@ -43,6 +43,8 @@ public final class MachineContent {
     public static final net.minecraft.tags.TagKey<Item> PICKUP_TOOLS = net.minecraft.tags.TagKey
         .create(Registries.ITEM,
             ResourceLocation.parse("mmdlib:machine_pickup_tools"));
+    public static final ResourceLocation PACKAGE = ResourceLocation
+        .parse("mmdlib:machine_package");
     public static final ResourceLocation RECOVERY = ResourceLocation
         .parse("mmdlib:machine_recovery_capsule");
     private static Map<ResourceLocation, MachineDefinition> definitions = Map
@@ -255,6 +257,7 @@ public final class MachineContent {
             }));
         event.register(Registries.ITEM, helper -> {
             helper.register(RECOVERY, new MachineRecoveryItem());
+            helper.register(PACKAGE, new MachinePackageItem());
             blocks.forEach((id, block) -> {
                 var item = new DefinedMachineItem(block, definitions.get(id));
                 helper.register(id, item);

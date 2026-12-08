@@ -1,4 +1,6 @@
 {
+  "item.mmdlib.machine_package": "Packaged Machine",
+  "item.mmdlib.machine_package.named": "Packaged %s",
   "item.mmdlib.mmd_wrench": "MMD Wrench",
   "item.mmdlib.mmd_wrench.pickup": "Pickup",
   "item.mmdlib.mmd_wrench.rotate": "Rotate",
