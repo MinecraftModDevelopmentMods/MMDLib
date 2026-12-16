@@ -487,10 +487,9 @@ public final class AutomationInventory {
         var provider = AddonCapabilities.configuration(original);
         if (provider == null || !accepts(slot, original))
             return false;
-        var candidate = original.copy();
-        if (!provider.edit(candidate, control, entry, value, cursor.copy(),
-            registries) || candidate.getCount() != original.getCount()
-            || !candidate.is(original.getItem()) || !accepts(slot, candidate))
+        var candidate = ConfigurableAddon.editedCopy(provider, original,
+            control, entry, value, cursor, registries);
+        if (candidate.isEmpty() || !accepts(slot, candidate))
             return false;
         if (local < COLUMNS && !filter(group, column).isEmpty()
             && !acceptsFilter(candidate, filter(group, column)))

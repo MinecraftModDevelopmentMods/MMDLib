@@ -16,6 +16,23 @@ public interface ConfigurableAddon {
     record Button(int colour, net.minecraft.network.chat.Component tooltip) {
     }
 
+    /**
+     * Return a staged edit, or EMPTY on rejection. Neither input is passed to
+     * the editor.
+     */
+    static ItemStack editedCopy(ConfigurableAddon provider, ItemStack original,
+        String id, int index, String value, ItemStack cursor,
+        HolderLookup.Provider registries) {
+        var candidate = original.copy();
+        if (original.isEmpty()
+            || !provider.edit(candidate, id, index, value, cursor.copy(),
+                registries)
+            || candidate.getCount() != original.getCount()
+            || !candidate.is(original.getItem()))
+            return ItemStack.EMPTY;
+        return candidate;
+    }
+
     default boolean hasConfiguration(ItemStack stack) {
         return true;
     }

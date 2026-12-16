@@ -17,6 +17,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 import zone.moddev.mc.lib.api.automation.AddonCapabilities;
+import zone.moddev.mc.lib.api.automation.ConfigurableAddon;
 import zone.moddev.mc.lib.api.automation.FilterControl;
 import zone.moddev.mc.lib.gui.layout.FilterPanelLayout;
 import zone.moddev.mc.lib.gui.load.AddonEditors;
@@ -30,7 +31,7 @@ public final class BasicFilterMenu extends AbstractContainerMenu {
     }
     private final List<Action> actions = new ArrayList<>();
     private final SimpleContainer display = new SimpleContainer(1);
-    private final ItemStack held;
+    private ItemStack held;
     private final int locked;
 
     public static void openHeld(ServerPlayer player, InteractionHand hand) {
@@ -126,10 +127,16 @@ public final class BasicFilterMenu extends AbstractContainerMenu {
             return false;
         var provider = AddonCapabilities.configuration(held);
         var edit = actions.get(button);
-        if (provider == null || !editor.equals(provider.editorType(held))
-            || !provider.edit(held, edit.id(), edit.index(), edit.value(),
-                getCarried(), player.registryAccess()))
+        if (provider == null || !editor.equals(provider.editorType(held)))
             return false;
+        var candidate = ConfigurableAddon.editedCopy(provider, held, edit.id(),
+            edit.index(), edit.value(), getCarried(), player.registryAccess());
+        var next = AddonCapabilities.configuration(candidate);
+        if (next == null || !editor.equals(next.editorType(candidate))
+            || !stillValid(player))
+            return false;
+        player.getInventory().setItem(locked, candidate);
+        held = candidate;
         player.getInventory().setChanged();
         display.setItem(0, held.copy());
         broadcastChanges();

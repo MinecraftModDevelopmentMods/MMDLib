@@ -16,6 +16,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
+import zone.moddev.mc.lib.api.automation.ConfigurableAddon;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
 import zone.moddev.mc.lib.common.item.BasicTransferModules;
@@ -91,6 +92,39 @@ public final class AutomationPortTests {
                 && level.getCapability(cap, pos.above(), Direction.UP)
                     .extractItem(0, 1, true).is(Items.DIAMOND),
             "Only the controller sees its empty whitelist");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void failedEditsLeaveBothStacksAlone(GameTestHelper h) {
+        var original = new ItemStack(net.minecraft.world.item.Items.PAPER);
+        var cursor = new ItemStack(net.minecraft.world.item.Items.COAL, 4);
+        var provider = new ConfigurableAddon() {
+            @Override
+            public ResourceLocation editorType(ItemStack stack) {
+                return ResourceLocation.parse("example:edit");
+            }
+            @Override
+            public boolean edit(ItemStack stack, String id, int index,
+                String value, ItemStack sample,
+                net.minecraft.core.HolderLookup.Provider registries) {
+                sample.shrink(1);
+                configure(stack, new net.minecraft.nbt.CompoundTag());
+                if (index == 1)
+                    stack.grow(1);
+                return index != 0;
+            }
+        };
+        var before = original.copy();
+        for (int i = 0; i < 3; i++) {
+            var result = ConfigurableAddon.editedCopy(provider, original,
+                "control", i, "", cursor, h.getLevel().registryAccess());
+            h.assertTrue(
+                result.isEmpty() == (i != 2)
+                    && ItemStack.matches(before, original)
+                    && cursor.getCount() == 4,
+                "Reject failed or resized edits and isolate both inputs");
+        }
         h.succeed();
     }
 
