@@ -29,9 +29,8 @@ public record MachineExtension(String id, ResourceLocation block,
 
     public MachineExtension {
         offset = offset.immutable();
-        if (offset.equals(BlockPos.ZERO)
-            || offset.distSqr(BlockPos.ZERO) > 128 * 128)
+        if (offset.equals(BlockPos.ZERO))
             throw new IllegalArgumentException(
-                "Expected a nonzero extension offset within 128 blocks");
+                "Expected a nonzero extension offset");
     }
 }

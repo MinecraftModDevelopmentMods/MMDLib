@@ -217,12 +217,13 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
     protected void onPlace(BlockState state, Level level, BlockPos pos,
         BlockState previous, boolean moved) {
         super.onPlace(state, level, pos, previous, moved);
-        if (!level.isClientSide() && !level.restoringBlockSnapshots
-            && level.getBlockEntity(pos) instanceof DefinedMachineEntity host) {
-            if (!state.is(previous.getBlock()) && !level.captureBlockSnapshots)
-                MachineExtensions.install(level, pos, state);
+        if (level.isClientSide() || level.restoringBlockSnapshots)
+            return;
+        // Direct world placement may precede block entity creation.
+        if (!state.is(previous.getBlock()) && !level.captureBlockSnapshots)
+            MachineExtensions.install(level, pos, state);
+        if (level.getBlockEntity(pos) instanceof DefinedMachineEntity host)
             host.completePlacement();
-        }
     }
 
     @Override

@@ -97,6 +97,11 @@ public record MachineBehavior(ProcessorDeclaration processor, int stackSize,
         processors = List.copyOf(processors);
         features = List.copyOf(features);
         extensions = List.copyOf(extensions);
+        var extensionIds = new java.util.HashSet<String>();
+        for (var extension : extensions)
+            if (!extensionIds.add(extension.id()))
+                throw new IllegalArgumentException(
+                    "Duplicate extension ID " + extension.id());
         for (var direction : facing.directions()) {
             var footprint = new java.util.HashSet<net.minecraft.core.BlockPos>();
             for (var extension : extensions)

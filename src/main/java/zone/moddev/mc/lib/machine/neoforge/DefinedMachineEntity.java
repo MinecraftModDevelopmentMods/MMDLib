@@ -762,6 +762,7 @@ public class DefinedMachineEntity extends BaseMachine
     protected void loadMachineData(CompoundTag tag,
         net.minecraft.core.HolderLookup.Provider registries) {
         shapes.refresh();
+        extensionShapes.values().forEach(MachineShapeState::refresh);
         legacyGhostRecipe = null;
         for (var ghost : definition.ghosts()) {
             var sample = ghost.defaultItem() == null
