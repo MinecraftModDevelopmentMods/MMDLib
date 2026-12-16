@@ -27,6 +27,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 import zone.moddev.mc.lib.common.runtime.DropsContents;
+import zone.moddev.mc.lib.gui.runtime.ScreenRuntime;
 
 /** Standard placement, interaction and lifecycle hooks for XML machines. */
 public class DefinedMachineBlock extends Block implements EntityBlock {
@@ -148,6 +149,11 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level,
         BlockPos pos, Player player, BlockHitResult hit) {
+        return useController(level, pos, player, pos);
+    }
+
+    static InteractionResult useController(Level level, BlockPos pos,
+        Player player, BlockPos anchor) {
         if (player.isShiftKeyDown()
             && level.getBlockEntity(pos) instanceof DefinedMachineEntity host
             && host.definition.behavior().secondaryAction() != null) {
@@ -176,7 +182,7 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
                 return result;
         }
         return level.getBlockEntity(pos) instanceof DefinedMachineEntity machine
-            && machine.openScreen(player)
+            && ScreenRuntime.open(player, machine, anchor)
                 ? InteractionResult.sidedSuccess(level.isClientSide())
                 : InteractionResult.PASS;
     }

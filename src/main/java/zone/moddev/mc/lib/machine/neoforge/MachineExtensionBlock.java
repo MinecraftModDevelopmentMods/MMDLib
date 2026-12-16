@@ -138,8 +138,7 @@ public final class MachineExtensionBlock extends Block {
         var base = interaction(level, state, pos, player);
         return base == null
             ? InteractionResult.PASS
-            : level.getBlockState(base).useWithoutItem(level, player,
-                hit.withPosition(base));
+            : DefinedMachineBlock.useController(level, base, player, pos);
     }
 
     @Override

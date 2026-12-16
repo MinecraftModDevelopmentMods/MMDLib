@@ -469,6 +469,18 @@ public class DefinedMachineEntity extends BaseMachine
             : shape.shape(direction);
     }
 
+    @Override
+    public boolean screenInteractionAnchor(BlockPos anchor) {
+        if (super.screenInteractionAnchor(anchor))
+            return true;
+        if (level == null || !level.hasChunkAt(anchor))
+            return false;
+        var state = level.getBlockState(anchor);
+        return state.getBlock() instanceof MachineExtensionBlock part
+            && part.spec().interaction()
+            && worldPosition.equals(part.owner(level, state, anchor));
+    }
+
     public enum ExtensionStatus {
         PRESENT, MISSING, BLOCKED, UNLOADED
     }
