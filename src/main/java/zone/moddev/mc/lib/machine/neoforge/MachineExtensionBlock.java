@@ -1,9 +1,18 @@
 package zone.moddev.mc.lib.machine.neoforge;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 import zone.moddev.mc.lib.machine.definition.MachineExtension;
 
@@ -12,10 +21,31 @@ public final class MachineExtensionBlock extends Block {
     private final ResourceLocation controller;
     private final MachineExtension spec;
 
+    private final java.util.Map<Direction, VoxelShape> outline = new java.util.EnumMap<>(
+        Direction.class);
+
+    @Override
+    protected void createBlockStateDefinition(
+        StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(BlockStateProperties.FACING);
+    }
+
+    @Override
+    protected VoxelShape getShape(BlockState state, BlockGetter world,
+        BlockPos pos, CollisionContext context) {
+        return outline.getOrDefault(state.getValue(BlockStateProperties.FACING),
+            Shapes.block());
+    }
+
     MachineExtensionBlock(ResourceLocation controller, MachineExtension spec) {
         super(properties(spec));
         this.controller = controller;
         this.spec = spec;
+        registerDefaultState(defaultBlockState()
+            .setValue(BlockStateProperties.FACING, Direction.NORTH));
+        for (var box : spec.appearance().shapes())
+            MachineShapeState.rotate(box).forEach(
+                (face, shape) -> outline.merge(face, shape, Shapes::or));
     }
     public MachineExtension spec() {
         return spec;

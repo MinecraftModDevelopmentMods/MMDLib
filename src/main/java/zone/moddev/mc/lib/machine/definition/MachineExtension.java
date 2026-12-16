@@ -8,7 +8,8 @@ public record MachineExtension(String id, ResourceLocation block,
     BlockPos offset, boolean rotate, boolean collision, boolean interaction,
     boolean breakController, boolean pickController,
     boolean requiredForPlacement, boolean requiredForProcessing,
-    boolean autoRepair, float hardness, String sound) {
+    boolean autoRepair, float hardness, String sound,
+    MachineAppearance appearance) {
     public MachineExtension {
         offset = offset.immutable();
         if (offset.equals(BlockPos.ZERO)
