@@ -70,6 +70,7 @@ public class DefinedMachineEntity extends BaseMachine
         return resources.recipes();
     }
     private final RedstoneControl redstone;
+    final ExtensionRequests requests = new ExtensionRequests(this);
     private final MachineVisualState visuals;
     private final MachineShapeState shapes;
     private ResourceLocation legacyGhostRecipe;
@@ -411,6 +412,10 @@ public class DefinedMachineEntity extends BaseMachine
             return graph[0];
         };
         features.bindVisualVariables(sharedVariables);
+        if (definition.behavior().extensions().stream()
+            .anyMatch(e -> e.when() != null))
+            requests.bind(definition.behavior().extensions(),
+                sharedVariables.get());
         var display = definition.behavior().itemDisplay();
         if (display != null && display.slot() >= 0)
             previews.put(display.slot(), ItemStack.EMPTY);
@@ -767,6 +772,7 @@ public class DefinedMachineEntity extends BaseMachine
         net.minecraft.core.HolderLookup.Provider registries) {
         var metadata = tag.getCompound("mmdlib_machine");
         saveGhosts(metadata, registries);
+        requests.save(metadata);
         tag.put("mmdlib_machine", metadata);
     }
 
@@ -785,6 +791,8 @@ public class DefinedMachineEntity extends BaseMachine
                 ghosts.get(ghost.id()).set(i, sample);
         }
         var metadata = tag.getCompound("mmdlib_machine");
+        if (!definition.behavior().extensions().isEmpty())
+            requests.load(metadata);
         // Pre-release ghost saves used a top-level key which could also be a
         // consumer storage ID.
         if (!metadata.contains("mmdlib_ghost_items")

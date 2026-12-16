@@ -55,9 +55,21 @@ final class MachineExtensions {
         return result;
     }
 
+    static List<Part> initial(BlockState state, BlockPos origin) {
+        var all = parts(state, origin);
+        if (all.isEmpty())
+            return all;
+        var inactive = ((DefinedMachineBlock) state
+            .getBlock()).initiallyInactive;
+        return inactive.isEmpty()
+            ? all
+            : all.stream().filter(p -> !inactive.contains(p.spec.id()))
+                .toList();
+    }
+
     static boolean fits(Level level, BlockPos origin, BlockState state,
         Player player) {
-        for (var part : parts(state, origin)) {
+        for (var part : initial(state, origin)) {
             if (!part.clear(level)) {
                 if (part.spec.requiredForPlacement())
                     return false;
@@ -72,7 +84,7 @@ final class MachineExtensions {
     static boolean install(Level level, BlockPos origin, BlockState state) {
         if (level.isClientSide || level.restoringBlockSnapshots)
             return true;
-        var footprint = parts(state, origin);
+        var footprint = initial(state, origin);
         if (footprint.isEmpty())
             return true;
         var placed = new ArrayList<Part>();
@@ -192,14 +204,28 @@ final class MachineExtensions {
         if (level.isClientSide || level.restoringBlockSnapshots
             || level.captureBlockSnapshots)
             return;
+        if (!(level.getBlockEntity(pos) instanceof DefinedMachineEntity host))
+            return;
         for (var part : parts(state, pos)) {
-            if (!part.spec.autoRepair() || part.present(level))
-                continue;
             if (level.getBlockState(pos) != state)
                 return;
+            if (!host.requests.active(part.spec)) {
+                if (part.present(level))
+                    level.removeBlock(part.pos, false);
+                host.requests.mark(part.spec, false);
+                continue;
+            }
+            if (part.present(level)) {
+                host.requests.mark(part.spec, true);
+                continue;
+            }
+            if (!host.requests.shouldInstall(part.spec))
+                continue;
             if (!part.clear(level)
                 || !level.setBlock(part.pos, part.state, Block.UPDATE_ALL))
                 level.scheduleTick(pos, state.getBlock(), 20);
+            else
+                host.requests.mark(part.spec, true);
         }
     }
 }

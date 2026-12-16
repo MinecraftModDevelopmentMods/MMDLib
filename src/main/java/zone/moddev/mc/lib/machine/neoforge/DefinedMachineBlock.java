@@ -35,6 +35,7 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
     private final zone.moddev.mc.lib.machine.definition.MachineFacing facing;
     private zone.moddev.mc.lib.machine.feature.Processor<?> placementPrototype;
     private boolean comparator;
+    final java.util.Set<String> initiallyInactive = new java.util.HashSet<>();
     java.util.List<zone.moddev.mc.lib.machine.definition.MachineExtension> extensions = java.util.List
         .of();
 
@@ -49,6 +50,13 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
             block.placementPrototype = definition.behavior().processor()
                 .schema(definition.processor());
         block.extensions = definition.behavior().extensions();
+        if (block.extensions.stream().anyMatch(e -> e.when() != null)) {
+            var defaults = definition.visualDefaults();
+            for (var spec : block.extensions)
+                if (spec.when() != null
+                    && !spec.activation(defaults).test(defaults))
+                    block.initiallyInactive.add(spec.id());
+        }
         block.comparator = definition.behavior().comparatorSource() != null;
         return block;
     }
