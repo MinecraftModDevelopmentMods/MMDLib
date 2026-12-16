@@ -77,6 +77,22 @@ class MachineExtensionTest {
             ResourceLocation.parse("test:models/item/stand_top.json")));
     }
     @Test
+    void activationUsesTypedControllerInputs() throws Exception {
+        var xml = TOP.replace("offset=",
+            "when='$processors.test.flag' offset=");
+        var machine = load(xml);
+        var condition = machine.behavior().extensions().getFirst()
+            .activation(machine.visualDefaults());
+        assertFalse(condition.test(machine.visualDefaults()));
+        assertTrue(condition.test(Map.of("processors.test.flag", true)));
+        for (var invalid : List.of("$extensions.ready",
+            "$extensions.top.present", "$processors.test.unknown", "5", ""))
+            assertThrows(IllegalArgumentException.class,
+                () -> load(xml.replace("when='$processors.test.flag'",
+                    "when='" + invalid + "'")));
+    }
+
+    @Test
     void rejectAliasesOverlapsAndBadSources() {
         for (var invalid : List.of(TOP + TOP, TOP.replace("1 1 0", "0 0 0"),
             TOP.replace("exhibit/0", "exhibit/1"),

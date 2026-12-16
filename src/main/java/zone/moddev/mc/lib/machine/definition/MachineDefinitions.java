@@ -309,7 +309,7 @@ public final class MachineDefinitions {
         Map.entry("machine", Set.of("version", "abstract", "extends", "name")),
         Map.entry("extensions", Set.of()),
         Map.entry("extension",
-            Set.of("id", "block", "offset", "rotate", "collision",
+            Set.of("id", "block", "offset", "when", "rotate", "collision",
                 "interaction", "break", "pick-block", "required-for-placement",
                 "required-for-processing", "auto-repair", "hardness", "sound")),
         Map.entry("block",
@@ -787,7 +787,8 @@ public final class MachineDefinitions {
                     bool(node, "auto-repair", true),
                     a.containsKey("hardness") ? hardness(node) : hardness,
                     a.getOrDefault("sound", "stone"), appearance(node,
-                        block.withPrefix("mmdlib_extensions/"), ids)));
+                        block.withPrefix("mmdlib_extensions/"), ids),
+                    a.get("when")));
             } catch (IllegalArgumentException ex) {
                 throw error(node, ex.getMessage());
             }
@@ -1463,6 +1464,7 @@ public final class MachineDefinitions {
         for (var extension : behavior.extensions()) {
             var v = extension.appearance();
             try {
+                extension.activation(defaults);
                 for (var part : v.modelParts())
                     VisualCondition.compile(part.when(), defaults);
                 for (var rule : v.faceTextures())
