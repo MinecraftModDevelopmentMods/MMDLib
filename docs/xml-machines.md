@@ -1511,10 +1511,83 @@ Operations never force adjacent chunks to load. A cross-chunk part checks
 for an orphaned block when its controller's chunk is available again.
 
 On a `DefinedMachineEntity`, call `hasExtension("case")` for presence or
-`extensionStatus("case")` for `PRESENT`, `MISSING`, `BLOCKED` or `UNLOADED`.
+`extensionStatus("case")` for the detailed state described below.
 An unknown ID raises an error. `extensionsReady()` checks only parts marked
 `required-for-processing="true"`. Ordinary side automation remains on the
 controller.
+
+### Conditional extensions and atomic groups
+
+Use `when` on an extension to reserve a physical cell only while a machine
+input requests it. For example, a powered antenna can share a machine with
+a two-block mast requested by a separate processor flag.
+
+```xml
+<extensions>
+  <extension id="antenna" offset="0 1 0"
+             when="$energy.energy.stored &gt; 0"
+             required-for-processing="true">
+    <appearance model="example:block/antenna"/>
+  </extension>
+  <group id="mast" atomic="true" when="$processors.control.mast_installed">
+    <extension id="shaft" offset="1 0 0">
+      <appearance model="example:block/shaft"/>
+    </extension>
+    <extension id="cap" offset="1 1 0">
+      <appearance model="example:block/cap"/>
+    </extension>
+  </group>
+</extensions>
+```
+
+The example assumes energy storage named `energy` and a visual boolean
+`mast_installed` on the `control` processor. Use the same typed inputs as
+appearance conditions. Activation cannot read `$extensions.*`. For a required
+part, use a request flag or a resource level instead of processor `running`
+or `status`, which would make processing depend on its own output.
+
+A group is atomic by default. Give the group one shared `when`. Every cell
+must be available before installation, and a failed placement rolls back the
+group. A broken group retracts its remaining owned blocks if it cannot be
+repaired. With `atomic="false"`, each part can be placed independently and
+its optional `when` must hold together with the group's condition.
+Members inherit `required-for-placement`, `required-for-processing` and
+`auto-repair` from the group. One placement-required member makes the entire
+atomic group mandatory at placement. Use each part's ID for status queries.
+
+Input changes schedule a server update. Retraction removes only matching
+owned blocks. Activation waits for empty cells and checks entity collision.
+Neighbor changes trigger another attempt, with a periodic retry for blocked
+cells and unloaded chunks. Unrelated blocks, fluids and replaceable plants
+are left intact. An upgrade can remain installed while its extension waits.
+With `auto-repair="false"`, an initial activation still waits for space, but
+a broken part stays missing until the condition turns off and on again.
+
+Fresh placement checks the new controller's inputs. Rotation uses the current
+requests. Unpacking checks the saved inputs and facing before exposing any
+inventory to the world. Obstruction of a required cell leaves the package
+intact. An inactive part imposes no placement or processing requirement.
+
+| Status | Meaning |
+|---|---|
+| `INACTIVE` | The condition is false. |
+| `PRESENT` | The requested block is installed with the expected orientation. |
+| `MISSING` | The cell is clear. A sibling in the same group may still be blocked. |
+| `BLOCKED` | Another block occupies the cell or the position is outside world limits. |
+| `OBSTRUCTED` | An entity prevents placement. |
+| `UNLOADED` | The target chunk is unavailable. |
+
+Appearance conditions and screen button `enabled-when` expressions can read
+`$extensions.antenna.status` (uppercase text), `.active`, `.present`,
+`.blocked` and `.ready`. Blocked includes both `BLOCKED` and `OBSTRUCTED`.
+A part is ready when inactive or present. The aggregate `$extensions.ready`
+checks all processing-required parts. For a warning light on the controller,
+put this inside its appearance.
+
+```xml
+<part id="warning" model="example:block/warning"
+      when="$extensions.antenna.blocked"/>
+```
 
 ## Physical shapes and portable machines
 
