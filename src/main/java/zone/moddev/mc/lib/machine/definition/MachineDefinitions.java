@@ -90,6 +90,12 @@ public final class MachineDefinitions {
             if (!bool(nodes.get(id), "abstract", false))
                 plans.put(id, plan(id, node, loaders));
         }
+        var blocks = new HashSet<>(plans.keySet());
+        for (var machine : plans.values())
+            for (var extension : machine.behavior().extensions())
+                if (!blocks.add(extension.block()))
+                    throw error(nodes.get(machine.id()),
+                        "Duplicate extension block " + extension.block());
         return Collections.unmodifiableMap(plans);
     }
 
@@ -221,7 +227,8 @@ public final class MachineDefinitions {
             return node.name() + ":" + required(node, "id");
         if (parent.name().equals("feature"))
             return node.name();
-        if (Set.of("machine", "storage", "recipe-type").contains(parent.name()))
+        if (Set.of("machine", "storage", "recipe-type", "extension")
+            .contains(parent.name()))
             return node.name();
         if (parent.name().equals("appearance") && isDisplay(node))
             return node.name();
@@ -300,6 +307,11 @@ public final class MachineDefinitions {
 
     private static final Map<String, Set<String>> ATTRIBUTES = Map.ofEntries(
         Map.entry("machine", Set.of("version", "abstract", "extends", "name")),
+        Map.entry("extensions", Set.of()),
+        Map.entry("extension",
+            Set.of("id", "block", "offset", "rotate", "collision",
+                "interaction", "break", "pick-block", "required-for-placement",
+                "required-for-processing", "auto-repair", "hardness", "sound")),
         Map.entry("block",
             Set.of("hardness", "facing", "placement-facing", "drop", "mineable",
                 "requires-tool", "stack-size", "no-occlusion", "immovable",
@@ -356,10 +368,11 @@ public final class MachineDefinitions {
     private static final Map<String, Set<String>> CHILDREN = Map.of("machine",
         Set.of("block", "appearance", "storage", "groups", "recipe-type",
             "processor", "redstone", "recovery", "screen", "shapes",
-            "visualizers", "upgrades", "feature", "layout"),
-        "storage", Set.of("energy", "items", "fluids"), "fluids",
-        Set.of("tank", "tanks"), "items", Set.of("slot", "slots"), "groups",
-        Set.of("group"), "appearance",
+            "visualizers", "upgrades", "feature", "layout", "extensions"),
+        "extensions", Set.of("extension"), "storage",
+        Set.of("energy", "items", "fluids"), "fluids", Set.of("tank", "tanks"),
+        "items", Set.of("slot", "slots"), "groups", Set.of("group"),
+        "appearance",
         Set.of("part", "face-texture", "face-overlay", "entity-display",
             "item-display"),
         "recipe-type", Set.of("generator"), "shapes", Set.of("shape"),
@@ -391,6 +404,7 @@ public final class MachineDefinitions {
             case "machine" -> List.of("extends");
             case "feature" -> List.of("type");
             case "block" -> List.of("mineable");
+            case "extension" -> List.of("block");
             case "appearance" ->
                 List.of("front", "side", "top", "bottom", "model");
             case "part" -> List.of("model");
@@ -542,6 +556,58 @@ public final class MachineDefinitions {
                 source.line(), source.namespace());
         }
         return legacy;
+    }
+
+    private static List<MachineExtension> extensions(Node root,
+        ResourceLocation id, float hardness) {
+        var section = optional(root, "extensions");
+        if (section == null)
+            return List.of();
+        var result = new ArrayList<MachineExtension>();
+        for (var node : section.children()) {
+            String name = required(node, "id");
+            if (!name.matches("[a-z0-9_.-]+"))
+                throw error(node, "Invalid extension ID " + name);
+            var block = node.attributes().containsKey("block")
+                ? resource(node, "block")
+                : id.withSuffix("_" + name);
+            if (!block.getNamespace().equals(id.getNamespace()))
+                throw error(node,
+                    "Extension blocks must use the machine namespace");
+            var coords = required(node, "offset").trim().split("\\s+");
+            if (coords.length != 3)
+                throw error(node, "Expected three integer offsets");
+            requireChoiceIfPresent(node, "interaction", "controller", "none");
+            requireChoiceIfPresent(node, "break", "controller", "extension");
+            requireChoiceIfPresent(node, "pick-block", "controller", "none");
+            requireChoiceIfPresent(node, "sound", "stone", "metal", "wood",
+                "glass", "wool");
+            try {
+                var a = node.attributes();
+                result.add(new MachineExtension(name, block,
+                    new net.minecraft.core.BlockPos(Integer.parseInt(coords[0]),
+                        Integer.parseInt(coords[1]),
+                        Integer.parseInt(coords[2])),
+                    bool(node, "rotate", true), bool(node, "collision", true),
+                    !"none".equals(a.get("interaction")),
+                    !"extension".equals(a.get("break")),
+                    !"none".equals(a.get("pick-block")),
+                    bool(node, "required-for-placement", true),
+                    bool(node, "required-for-processing", false),
+                    bool(node, "auto-repair", true),
+                    a.containsKey("hardness") ? hardness(node) : hardness,
+                    a.getOrDefault("sound", "stone")));
+            } catch (IllegalArgumentException ex) {
+                throw error(node, ex.getMessage());
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static void requireChoiceIfPresent(Node node, String attr,
+        String... choices) {
+        if (node.attributes().containsKey(attr))
+            requireChoice(node, attr, choices);
     }
 
     private static MachineDefinition plan(ResourceLocation id, Node root,
@@ -1237,7 +1303,8 @@ public final class MachineDefinitions {
                     && processorConfigs.getFirst().energyPerTick() == 0
                         ? List.of()
                         : processorConfigs,
-                features.stream().map(FeaturePlan::definition).toList());
+                features.stream().map(FeaturePlan::definition).toList(),
+                extensions(root, id, hardness));
         } catch (IllegalArgumentException ex) {
             throw error(block, ex.getMessage());
         }

@@ -254,6 +254,9 @@ public final class MachineContent {
                     () -> entities.get(id), definition);
                 helper.register(id, block);
                 blocks.put(id, block);
+                for (var extension : definition.behavior().extensions())
+                    helper.register(extension.block(),
+                        new MachineExtensionBlock(id, extension));
             }));
         event.register(Registries.ITEM, helper -> {
             helper.register(RECOVERY, new MachineRecoveryItem());
