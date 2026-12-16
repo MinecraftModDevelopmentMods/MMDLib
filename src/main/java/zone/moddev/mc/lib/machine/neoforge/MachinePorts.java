@@ -163,7 +163,7 @@ public final class MachinePorts {
         unavailable.removeAll(port.sides());
         var group = new ResourceGroup<>(id, source.name(), source.colour(),
             source.type(), mode, source.members(), source.highlights(),
-            new SideConfig(mode).disabledFaces(unavailable))
+            new SideConfig(mode).constrain(unavailable, port.configurable()))
             .endpoint(port.endpoint(), source.id());
         if (!source.inventory().isEmpty())
             group.inventory(source.inventory());

@@ -1,0 +1,31 @@
+<machine xmlns="https://moddev.zone/mmdlib/machine" version="1"
+         extends="mmdlib:base_machine" name="Automation Port Fixture">
+  <appearance model="minecraft:block/iron_block" preset="model"/>
+  <automation>
+    <port group="cargo" sides="front" mode="output"/>
+    <port group="energy" sides="bottom"/>
+  </automation>
+  <extensions>
+    <extension id="hopper" offset="0 1 0">
+      <appearance model="minecraft:block/iron_block"/>
+      <automation>
+        <port group="cargo" sides="top left" mode="input"/>
+        <port group="extra" sides="top" configurable="false" addons="false"/>
+        <port group="water" sides="top"/>
+        <port group="energy" sides="back" unsided="true"/>
+      </automation>
+    </extension>
+  </extensions>
+  <storage>
+    <items id="items">
+      <slots id="cargo" count="2" role="storage"/>
+      <slots id="extra" count="1" role="input"/>
+      <slots id="private" count="1" role="manual" automation="false"/>
+    </items>
+    <fluids id="fluids">
+      <tank id="water" role="input" capacity="1000" fluid="minecraft:water"/>
+      <tank id="other" role="output" capacity="1000"/>
+    </fluids>
+    <energy id="energy" capacity="1000" input-rate="100" output-rate="0"/>
+  </storage>
+</machine>
