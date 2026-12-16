@@ -1441,6 +1441,81 @@ screen. Disabled buttons stay visible with tooltips and reject activation on bot
 client and server. Omitting `enabled-when` leaves action availability in control.
 Buttons without a processor target continue to use ordinary callback routing.
 
+## Controller-owned extension blocks
+
+Use `<extensions>` for extra blocks that belong to one machine. MMDLib registers
+each block and generates its blockstate, model wrapper and mining tag. Inventory,
+processors and saved data stay on the controller. An extension has no block
+entity, standalone item or loot table.
+
+For example, a cabinet with an `exhibit/0` slot can display the contents one
+block above its controller. Put this section alongside the machine's own
+`<appearance>` and `<storage>`.
+
+```xml
+<extensions>
+  <extension id="case" offset="0 1 0" sound="glass">
+    <appearance model="example:block/glass_case">
+      <item-display mode="pedestal" slot="exhibit/0"/>
+    </appearance>
+    <shapes>
+      <shape bounds="1 0 1 15 14 15"/>
+    </shapes>
+  </extension>
+  <extension id="clearance" offset="0 2 0" collision="false"
+             required-for-processing="true">
+    <appearance invisible="true"/>
+  </extension>
+</extensions>
+```
+
+For `example:cabinet` the first block becomes `example:cabinet_case`. To keep
+the ID of an existing block, supply `block="example:old_case"` and remove its
+previous registration. Use the machine's namespace. Each local ID and registered
+block ID must be unique within its respective scope.
+
+Offsets are integer block coordinates relative to the north-facing controller.
+Positive X points right, positive Y up and positive Z toward the back.
+The offset, shapes, model and displays rotate together. Set `rotate="false"`
+for a fixed world offset and orientation. MMDLib rejects a zero offset or
+overlaps in any allowed facing.
+
+| Attribute | Default | Effect |
+|---|---|---|
+| `collision` | `true` | Set to `false` to keep the selection outline while allowing passage. |
+| `interaction` | `controller` | Forward right-clicks and wrench actions. Use `none` to disable forwarding. |
+| `break` | `controller` | Player mining breaks the controller through its ordinary break path. Use `extension` to break only this part. |
+| `pick-block` | `controller` | Pick the machine item. Use `none` to return no item. |
+| `required-for-placement` | `true` | Block placement when the cell is unavailable. An optional part can be skipped. |
+| `required-for-processing` | `false` | Set to `true` to pause processing whenever this part is absent. |
+| `auto-repair` | `true` | Restore a missing part when its cell is free, including after loading an older save. |
+| `hardness` | Controller hardness | Override the extension's breaking strength. |
+| `sound` | `stone` | Choose `stone`, `metal`, `wood`, `glass` or `wool`. |
+
+Use the same appearance declarations as on the controller. The extension
+defaults to the `model` preset. It also supports `cube-front`, conditional
+`<part>` and `<face-overlay>` elements, and `<face-texture>` on a cube.
+An invisible base can still carry displays. Shapes use 0–16 coordinates,
+default to a full block and accept processor conditions. An unconditional
+extension shape may omit `id` and `when`.
+
+Each appearance can have one `<item-display>` and one `<entity-display>`.
+Their origins are local to the extension. Slot references and synchronized
+processor variables resolve on the controller. Extension entity displays
+default to `item="false"` and only render in the world. The controller's
+own appearance controls its item model.
+
+The MMD Wrench resolves pickup, rotation and settings through the controller.
+Unpacking checks the saved orientation. Repair only fills empty, loaded cells.
+Operations never force adjacent chunks to load. A cross-chunk part checks
+for an orphaned block when its controller's chunk is available again.
+
+On a `DefinedMachineEntity`, call `hasExtension("case")` for presence or
+`extensionStatus("case")` for `PRESENT`, `MISSING`, `BLOCKED` or `UNLOADED`.
+An unknown ID raises an error. `extensionsReady()` checks only parts marked
+`required-for-processing="true"`. Ordinary side automation remains on the
+controller.
+
 ## Physical shapes and portable machines
 
 `<block>` also accepts `stack-size="1"`, `no-occlusion="true"`,
