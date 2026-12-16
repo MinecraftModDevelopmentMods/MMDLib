@@ -104,6 +104,9 @@ public final class MachineContent {
         NeoForge.EVENT_BUS.addListener(MachineItemInteractions::secondaryUse);
         NeoForge.EVENT_BUS.addListener(
             net.neoforged.bus.api.EventPriority.LOWEST,
+            MachineExtensionBlock::redirectBreak);
+        NeoForge.EVENT_BUS.addListener(
+            net.neoforged.bus.api.EventPriority.LOWEST,
             BlockItemInteraction::route);
     }
 

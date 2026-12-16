@@ -5,18 +5,28 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+
+import net.neoforged.neoforge.event.level.BlockEvent;
 
 import zone.moddev.mc.lib.machine.definition.MachineExtension;
 
@@ -102,6 +112,71 @@ public final class MachineExtensionBlock extends Block {
             level.removeBlock(pos, false);
         else
             level.scheduleTick(pos, this, 100);
+    }
+
+    BlockPos owner(LevelReader level, BlockState state, BlockPos pos) {
+        var base = controllerPos(state, pos);
+        return level.hasChunkAt(base)
+            && belongsTo(state, level.getBlockState(base)) ? base : null;
+    }
+
+    private BlockPos interaction(Level level, BlockState state, BlockPos pos,
+        Player player) {
+        var base = spec.interaction() ? owner(level, state, pos) : null;
+        return base != null && level.mayInteract(player, base) ? base : null;
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level,
+        BlockPos pos, Player player, BlockHitResult hit) {
+        var base = interaction(level, state, pos, player);
+        return base == null
+            ? InteractionResult.PASS
+            : level.getBlockState(base).useWithoutItem(level, player,
+                hit.withPosition(base));
+    }
+
+    @Override
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state,
+        Level level, BlockPos pos, Player player, InteractionHand hand,
+        BlockHitResult hit) {
+        var base = interaction(level, state, pos, player);
+        return base == null
+            ? ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION
+            : level.getBlockState(base).useItemOn(stack, level, player, hand,
+                hit.withPosition(base));
+    }
+
+    @Override
+    public ItemStack getCloneItemStack(LevelReader level, BlockPos pos,
+        BlockState state) {
+        var base = spec.pickController() ? owner(level, state, pos) : null;
+        return base == null
+            ? ItemStack.EMPTY
+            : new ItemStack(level.getBlockState(base).getBlock());
+    }
+
+    static void redirectBreak(BlockEvent.BreakEvent event) {
+        if (event.isCanceled()
+            || !(event.getState()
+                .getBlock() instanceof MachineExtensionBlock part)
+            || !part.spec.breakController()
+            || !(event.getPlayer() instanceof ServerPlayer player))
+            return;
+        var level = player.serverLevel();
+        if (level != event.getLevel())
+            return;
+        var pos = event.getPos();
+        var base = part.controllerPos(event.getState(), pos);
+        if (!level.hasChunkAt(base)) {
+            event.setCanceled(true);
+            return;
+        }
+        if (!part.belongsTo(event.getState(), level.getBlockState(base)))
+            return;
+        event.setCanceled(true);
+        if (level.mayInteract(player, base))
+            player.gameMode.destroyBlock(base);
     }
 
     public MachineExtension spec() {

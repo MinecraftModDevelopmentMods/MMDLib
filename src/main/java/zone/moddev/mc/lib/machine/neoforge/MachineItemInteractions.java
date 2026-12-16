@@ -30,6 +30,15 @@ public final class MachineItemInteractions {
         var pos = context.getClickedPos();
         if (!level.hasChunkAt(pos))
             return null;
+        var state = level.getBlockState(pos);
+        if (state.getBlock() instanceof MachineExtensionBlock part) {
+            var base = part.owner(level, state, pos);
+            if (base == null || !part.spec().interaction()
+                || context.getPlayer() != null
+                    && !level.mayInteract(context.getPlayer(), base))
+                return null;
+            return level.getBlockEntity(base);
+        }
         var structure = MultiblockMembers.resolve(level, pos);
         if (structure != null)
             return structure.owner();
@@ -100,6 +109,7 @@ public final class MachineItemInteractions {
             return;
         var block = event.getLevel().getBlockState(event.getPos()).getBlock();
         if (!(block instanceof DefinedMachineBlock)
+            && !(block instanceof MachineExtensionBlock)
             && !(block instanceof MultiblockBlock))
             return;
         var context = new UseOnContext(event.getEntity(), event.getHand(),
