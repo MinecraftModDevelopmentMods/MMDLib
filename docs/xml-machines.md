@@ -1603,6 +1603,37 @@ All four default to 0.5. The display follows horizontal machine facing and uses
 the lighting outside that face. It renders one native item GUI model flattened
 just outside the face, over the normal/conditional texture, without a count label.
 
+Use `mode="overlay"` for this front-face display. It is the default. Set
+`emissive="true"` for a fully illuminated item, for example behind a lit grate.
+
+To display an inventory item directly, replace `variable` with `slot`. Use the
+exact ID of a real `<slot>` or a zero-based member ID such as `exhibit/0` for a
+`<slots>` declaration. Either source works with either mode. A slot display
+requires no processor. Tracking clients receive a one-item copy with components.
+Emptying the slot clears the preview. Only use this for public display items.
+
+For a pedestal, the following machine fragments place the model above the block.
+
+```xml
+<appearance preset="model" model="example:block/pedestal">
+  <item-display mode="pedestal" slot="exhibit/0"
+                x="0.5" y="1.25" z="0.5" width="0.38" height="0.38"
+                bob="0.08" bob-ticks="80" spin-ticks="160"/>
+</appearance>
+<storage>
+  <items id="items">
+    <slots id="exhibit" count="1" role="storage" limit="1"/>
+  </items>
+</storage>
+```
+
+Pedestal mode draws the native fixed model, centered at (0.5, 1.25, 0.5) by
+default. `x` runs to the viewer's right and `z` runs from front to back, both
+in 0..1. `y` is measured from the base in 0..2. The model stays upright.
+`bob` is the maximum vertical offset in blocks (0..0.5). `bob-ticks` sets
+the period, defaulting to 80. `spin-ticks` sets the duration of a full turn.
+Both animations are off by default. Rendering never moves or consumes items.
+
 One `<item-display>` is supported inside `<appearance>`. It follows normal machine
 XML inheritance: children override supplied attributes and inherit the rest. It can
 coexist with an `<entity-display>`; MMDLib registers a combined

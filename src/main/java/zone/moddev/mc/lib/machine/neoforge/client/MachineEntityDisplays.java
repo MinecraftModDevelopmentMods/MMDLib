@@ -107,14 +107,38 @@ public final class MachineEntityDisplays {
                         var itemRenderer = item == null
                             ? null
                             : new MachineItemDisplay(item);
-                        return (machine, partial, pose, buffers, light,
-                            overlay) -> {
-                            if (entityRenderer != null)
-                                entityRenderer.render(machine, partial, pose,
-                                    buffers, light, overlay);
-                            if (itemRenderer != null)
-                                itemRenderer.render(machine, partial, pose,
-                                    buffers, light, overlay);
+                        return new BlockEntityRenderer<DefinedMachineEntity>() {
+                            @Override
+                            public net.minecraft.world.phys.AABB getRenderBoundingBox(
+                                DefinedMachineEntity machine) {
+                                var box = new net.minecraft.world.phys.AABB(
+                                    machine.getBlockPos());
+                                if (item == null || item
+                                    .mode() != zone.moddev.mc.lib.machine.definition.ItemDisplay.Mode.PEDESTAL)
+                                    return box;
+                                var center = item.offset(machine.facing())
+                                    .add(net.minecraft.world.phys.Vec3
+                                        .atLowerCornerOf(
+                                            machine.getBlockPos()));
+                                double radius = Math.max(item.width(),
+                                    item.height());
+                                return box.minmax(
+                                    new net.minecraft.world.phys.AABB(center,
+                                        center).inflate(radius,
+                                            radius + item.bob(), radius));
+                            }
+                            @Override
+                            public void render(DefinedMachineEntity machine,
+                                float partial, PoseStack pose,
+                                MultiBufferSource buffers, int light,
+                                int overlay) {
+                                if (entityRenderer != null)
+                                    entityRenderer.render(machine, partial,
+                                        pose, buffers, light, overlay);
+                                if (itemRenderer != null)
+                                    itemRenderer.render(machine, partial, pose,
+                                        buffers, light, overlay);
+                            }
                         };
                     });
         }

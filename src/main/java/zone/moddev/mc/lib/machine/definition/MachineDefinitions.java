@@ -254,6 +254,12 @@ public final class MachineDefinitions {
             for (var attribute : List.of("front", "side", "top", "bottom",
                 "model"))
                 attrs.remove(attribute);
+        if (child.name().equals("item-display")) {
+            if (child.attributes().containsKey("slot"))
+                attrs.remove("variable");
+            if (child.attributes().containsKey("variable"))
+                attrs.remove("slot");
+        }
         attrs.putAll(child.attributes());
         var singletonOverrides = new HashSet<String>();
         if (base.name().equals("machine"))
@@ -308,7 +314,8 @@ public final class MachineDefinitions {
             Set.of("variable", "offset", "width", "height", "yaw", "item-yaw",
                 "block", "item", "item-property")),
         Map.entry("item-display",
-            Set.of("variable", "x", "y", "width", "height")),
+            Set.of("variable", "slot", "mode", "x", "y", "z", "width", "height",
+                "emissive", "bob", "bob-ticks", "spin-ticks")),
         Map.entry("part", Set.of("id", "model", "when")),
         Map.entry("face-texture",
             Set.of("id", "face", "texture", "when", "emissive-mask")),
@@ -1014,17 +1021,42 @@ public final class MachineDefinitions {
         ItemDisplay itemDisplay = null;
         if (itemDisplayNode != null) {
             try {
+                var itemAttrs = itemDisplayNode.attributes();
+                if (itemAttrs.containsKey("slot") == itemAttrs
+                    .containsKey("variable"))
+                    throw error(itemDisplayNode,
+                        "Specify exactly one of slot or variable");
+                int slot = -1;
+                if (itemAttrs.containsKey("slot")) {
+                    var name = required(itemDisplayNode, "slot");
+                    slot = ids.getOrDefault(name, -1);
+                    if (slot < 0)
+                        throw error(itemDisplayNode,
+                            "Unknown item display slot " + name);
+                }
+                var mode = switch (itemAttrs.getOrDefault("mode", "overlay")) {
+                    case "overlay" -> ItemDisplay.Mode.OVERLAY;
+                    case "pedestal" -> ItemDisplay.Mode.PEDESTAL;
+                    default -> throw error(itemDisplayNode,
+                        "Expected overlay or pedestal");
+                };
                 itemDisplay = new ItemDisplay(
-                    zone.moddev.mc.lib.gui.model.ProcessorVariable
-                        .parse(required(itemDisplayNode, "variable")),
-                    Double.parseDouble(
-                        itemDisplayNode.attributes().getOrDefault("x", "0.5")),
-                    Double.parseDouble(
-                        itemDisplayNode.attributes().getOrDefault("y", "0.5")),
-                    Float.parseFloat(itemDisplayNode.attributes()
-                        .getOrDefault("width", "0.5")),
-                    Float.parseFloat(itemDisplayNode.attributes()
-                        .getOrDefault("height", "0.5")));
+                    slot >= 0
+                        ? null
+                        : zone.moddev.mc.lib.gui.model.ProcessorVariable
+                            .parse(required(itemDisplayNode, "variable")),
+                    Double.parseDouble(itemAttrs.getOrDefault("x", "0.5")),
+                    Double.parseDouble(itemAttrs.getOrDefault("y",
+                        mode == ItemDisplay.Mode.PEDESTAL ? "1.25" : "0.5")),
+                    Float.parseFloat(itemAttrs.getOrDefault("width", "0.5")),
+                    Float.parseFloat(itemAttrs.getOrDefault("height", "0.5")),
+                    slot, mode,
+                    Double.parseDouble(itemAttrs.getOrDefault("z", "0.5")),
+                    bool(itemDisplayNode, "emissive", false),
+                    Double.parseDouble(itemAttrs.getOrDefault("bob", "0")),
+                    Integer.parseInt(itemAttrs.getOrDefault("bob-ticks", "80")),
+                    Integer
+                        .parseInt(itemAttrs.getOrDefault("spin-ticks", "0")));
             } catch (IllegalArgumentException ex) {
                 throw error(itemDisplayNode, ex.getMessage());
             }
@@ -1241,7 +1273,7 @@ public final class MachineDefinitions {
                 throw error(displayNode, ex.getMessage());
             }
         }
-        if (itemDisplay != null) {
+        if (itemDisplay != null && itemDisplay.variable() != null) {
             if (schemas.isEmpty())
                 throw error(itemDisplayNode,
                     "Item displays require a custom processor with a synchronized variable");

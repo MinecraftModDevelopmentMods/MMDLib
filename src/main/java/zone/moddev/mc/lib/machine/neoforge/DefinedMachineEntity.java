@@ -9,6 +9,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -54,6 +55,7 @@ public class DefinedMachineEntity extends BaseMachine
     private boolean placementNotified;
     private final java.util.Map<zone.moddev.mc.lib.machine.definition.AdmissionDeclaration, zone.moddev.mc.lib.machine.feature.StorageAdmission> admissionRules = new java.util.HashMap<>();
     public final ItemInventories items;
+    private ItemStack displayPreview = ItemStack.EMPTY;
     public final FluidStorage fluids;
     public final EnergyBuffer energy;
     private final zone.moddev.mc.lib.machine.feature.ProcessorEnergy energyProvider;
@@ -407,6 +409,17 @@ public class DefinedMachineEntity extends BaseMachine
             return graph[0];
         };
         features.bindVisualVariables(sharedVariables);
+        var display = definition.behavior().itemDisplay();
+        if (display != null && display.slot() >= 0) {
+            var address = items.address(display.slot());
+            items.inventory(address.inventory()).changes().subscribe(() -> {
+                // Coalesce transactions and rollbacks before publishing a
+                // preview.
+                if (level != null && !level.isClientSide && !isRemoved())
+                    level.scheduleTick(worldPosition,
+                        getBlockState().getBlock(), 1);
+            });
+        }
         var emptyVariables = new VisualVariables.Builder().build();
         visuals = new MachineVisualState(!definition.hasConditionalAppearance()
             ? emptyVariables
@@ -542,6 +555,11 @@ public class DefinedMachineEntity extends BaseMachine
     @Override
     public void onLoad() {
         super.onLoad();
+        var display = definition.behavior().itemDisplay();
+        if (level != null && !level.isClientSide && display != null
+            && display.slot() >= 0)
+            displayPreview = items.getStackInSlot(display.slot())
+                .copyWithCount(1);
         if (level != null && !level.isClientSide() && !definition.behavior()
             .facing().directions().contains(facing())) {
             var property = getBlockState().hasProperty(
@@ -577,12 +595,29 @@ public class DefinedMachineEntity extends BaseMachine
 
     void flushVisuals() {
         visuals.flush(this);
+        var display = definition.behavior().itemDisplay();
+        if (display != null && display.slot() >= 0) {
+            var current = items.getStackInSlot(display.slot());
+            if (!ItemStack.isSameItemSameComponents(displayPreview, current)) {
+                displayPreview = current.copyWithCount(1);
+                FeatureSync.send(this);
+            }
+        }
+    }
+
+    /** Read-only client preview, never a live inventory reference. */
+    public ItemStack displayPreview() {
+        return displayPreview.copy();
     }
 
     @Override
     protected void saveClientData(CompoundTag tag,
         net.minecraft.core.HolderLookup.Provider registries) {
         tag.put("visuals", visuals.write());
+        var display = definition.behavior().itemDisplay();
+        if (display != null && display.slot() >= 0)
+            tag.put("item_display", items.getStackInSlot(display.slot())
+                .copyWithCount(1).saveOptional(registries));
         saveGhosts(tag, registries);
     }
 
@@ -591,6 +626,8 @@ public class DefinedMachineEntity extends BaseMachine
         net.minecraft.core.HolderLookup.Provider registries) {
         shapes.refresh();
         visuals.read(tag.getCompound("visuals"), this);
+        displayPreview = ItemStack.parseOptional(registries,
+            tag.getCompound("item_display"));
         readGhosts(tag, registries);
     }
 
