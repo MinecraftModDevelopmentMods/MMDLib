@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased — 2.0.3
+## Unreleased — 2.1.0
+
+- **Breaking automation API change.** Recompile add-on providers against this
+  version. Replace `InventoryAddon.specification(stack)` with
+  `resource(stack)`. Register transfer behavior separately under
+  `AddonCapabilities.TRANSFER`. Passive filters can implement
+  `InventoryAddon` directly. See [inventory automation](docs/inventory-automation.md).
+  Mods using the previous interface must update before loading with this version.
+
+## 2.0.3
 
 - Raw ores. Two new bundled forms, the `raw` item and the `raw_block` storage
   block, named like vanilla's: `raw_tin` and `raw_tin_block` for a material
