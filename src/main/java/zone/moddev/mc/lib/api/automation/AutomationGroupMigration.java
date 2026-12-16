@@ -4,6 +4,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 public final class AutomationGroupMigration {
+    private static final String RECOVERY_ONLY = "mmdlib_recovery_only";
+
     private AutomationGroupMigration() {
     }
 
@@ -18,7 +20,8 @@ public final class AutomationGroupMigration {
         CompoundTag result = data;
         for (String source : sources) {
             if (source.equals(target)
-                || !groups.contains(source, Tag.TAG_COMPOUND))
+                || !groups.contains(source, Tag.TAG_COMPOUND)
+                || groups.getCompound(source).getBoolean(RECOVERY_ONLY))
                 continue;
             if (result == data) {
                 result = data.copy();
@@ -60,6 +63,10 @@ public final class AutomationGroupMigration {
                     ? mode
                     : "both");
         }
+        // If any contents remain, preserve them for drops without applying the
+        // old modes or reinstalling modules on subsequent loads.
+        previous.remove("sides");
+        previous.putBoolean(RECOVERY_ONLY, true);
         int columns = AutomationInventory.COLUMNS;
         var from = previous.getList("contents", Tag.TAG_COMPOUND);
         var to = merged.getList("contents", Tag.TAG_COMPOUND);
