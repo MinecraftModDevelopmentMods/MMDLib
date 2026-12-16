@@ -47,6 +47,12 @@ public final class MachineExtensionBlock extends Block {
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter world,
         BlockPos pos, CollisionContext context) {
+        var base = controllerPos(state, pos);
+        if (world instanceof Level level && level.hasChunkAt(base)
+            && level.getBlockEntity(base) instanceof DefinedMachineEntity host
+            && belongsTo(state, host.getBlockState()))
+            return host.extensionShape(spec,
+                state.getValue(BlockStateProperties.FACING));
         return outline.getOrDefault(state.getValue(BlockStateProperties.FACING),
             Shapes.block());
     }

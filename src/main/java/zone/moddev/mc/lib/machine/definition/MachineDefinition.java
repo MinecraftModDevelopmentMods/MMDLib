@@ -327,14 +327,21 @@ public record MachineDefinition(ResourceLocation id, String checksum,
     }
 
     public boolean hasConditionalAppearance() {
-        return !modelParts.isEmpty() || !faceTextures.isEmpty();
+        return !modelParts.isEmpty() || !faceTextures.isEmpty() || behavior
+            .extensions().stream().anyMatch(e -> e.appearance().conditional());
     }
 
     public List<String> visualConditions() {
-        return java.util.stream.Stream
-            .concat(modelParts.stream().map(ConditionalModelPart::when),
-                faceTextures.stream().map(ConditionalFaceTexture::when))
-            .toList();
+        var result = new java.util.ArrayList<String>();
+        modelParts.forEach(part -> result.add(part.when()));
+        faceTextures.forEach(rule -> result.add(rule.when()));
+        for (var extension : behavior.extensions()) {
+            extension.appearance().modelParts()
+                .forEach(part -> result.add(part.when()));
+            extension.appearance().faceTextures()
+                .forEach(rule -> result.add(rule.when()));
+        }
+        return List.copyOf(result);
     }
 
     public record Power(String id, long capacity, long input, long output,

@@ -35,6 +35,7 @@ class MachineExtensionTest {
                   <appearance preset="model" model="test:block/base"/>
                   <extensions>%s</extensions>
                   <storage><items id="items"><slots id="exhibit" count="1" role="storage"/></items></storage>
+                  <processor id="test" class="zone.moddev.mc.lib.machine.ItemDisplayTest$Fixture"/>
                   <screen xmlns="https://moddev.zone/mmdlib/screen"><fill name="machine"/><fill name="info"/></screen>
                 </machine>
                 """
@@ -49,7 +50,8 @@ class MachineExtensionTest {
     private static final String TOP = """
         <extension id="top" offset="1 1 0" collision="false" required-for-processing="true">
             <appearance model="test:block/top">
-                <face-overlay id="lamp" face="front" texture="test:block/lamp"/>
+                <face-overlay id="lamp" face="front" texture="test:block/lamp" x="0" y="0" width="16" height="16" when="$processors.test.flag"/>
+                <entity-display variable="$processors.test.occupant" item="false"/>
                 <item-display mode="pedestal" slot="exhibit/0"/>
             </appearance>
             <shapes><shape bounds="3 0 3 13 8.5 13"/></shapes>
@@ -62,6 +64,8 @@ class MachineExtensionTest {
         assertEquals(new BlockPos(0, 1, 1), e.offset(Direction.EAST));
         assertEquals(new BlockPos(-1, 0, -1), e.offset(Direction.UP));
         assertEquals(0, e.appearance().itemDisplay().slot());
+        assertEquals("occupant",
+            e.appearance().entityDisplay().variable().name());
         assertTrue(e.requiredForProcessing());
         assertFalse(e.collision());
         assertEquals(8.5, e.appearance().shapes().getFirst().y2());

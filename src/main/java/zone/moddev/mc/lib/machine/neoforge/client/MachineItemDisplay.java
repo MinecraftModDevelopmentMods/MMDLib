@@ -36,13 +36,19 @@ final class MachineItemDisplay
     @Override
     public void render(DefinedMachineEntity machine, float partialTick,
         PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        renderAt(machine, partialTick, pose, buffers, light, overlay,
+            machine.getBlockPos(), machine.facing());
+    }
+    void renderAt(DefinedMachineEntity machine, float partialTick,
+        PoseStack pose, MultiBufferSource buffers, int light, int overlay,
+        net.minecraft.core.BlockPos origin,
+        net.minecraft.core.Direction facing) {
         var stack = display.slot() >= 0
-            ? machine.displayPreview()
+            ? machine.displayPreview(display.slot())
             : item(display.variable().read(machine));
         var level = machine.getLevel();
         if (stack.isEmpty() || level == null)
             return;
-        var facing = machine.facing();
         var center = display.offset(facing);
         if (display.mode() == ItemDisplay.Mode.PEDESTAL) {
             var time = level.getGameTime();
@@ -54,15 +60,14 @@ final class MachineItemDisplay
             if (display.spinTicks() > 0)
                 yaw += 360f * ((time % display.spinTicks()) + partialTick)
                     / display.spinTicks();
-            var pos = machine.getBlockPos().above((int) Math.floor(center.y));
+            var pos = origin.above((int) Math.floor(center.y));
             if (!level.isOutsideBuildHeight(pos))
                 light = LevelRenderer.getLightColor(level, pos);
             WorldItemRenderer.pedestal(stack, level, pose, buffers, light,
                 overlay, center, yaw, display.width(), display.height(),
                 display.emissive());
         } else {
-            light = LevelRenderer.getLightColor(level,
-                machine.getBlockPos().relative(facing));
+            light = LevelRenderer.getLightColor(level, origin.relative(facing));
             WorldItemRenderer.overlay(stack, level, pose, buffers, light,
                 overlay, center, facing, display.width(), display.height(),
                 .001f, display.emissive());
