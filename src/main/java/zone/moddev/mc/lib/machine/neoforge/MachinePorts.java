@@ -99,10 +99,20 @@ public final class MachinePorts {
         if (access == null)
             return null;
         var ports = access.owner.ports;
-        for (var group : access.groups())
-            if (group.type() == type && ports.exposed(group, side))
-                return type.handlerType().cast(group.port(side));
-        return null;
+        var views = access.groups().stream()
+            .filter(g -> g.type() == type && ports.exposed(g, side))
+            .map(g -> type.handlerType().cast(g.port(side))).toList();
+        if (views.isEmpty())
+            return null;
+        if (views.size() == 1)
+            return views.getFirst();
+        if (type == ResourceType.ITEMS)
+            return type.handlerType().cast(CombinedPorts.items(views.stream()
+                .map(ResourceType.ITEMS.handlerType()::cast).toList()));
+        if (type == ResourceType.FLUIDS)
+            return type.handlerType().cast(CombinedPorts.fluids(views.stream()
+                .map(ResourceType.FLUIDS.handlerType()::cast).toList()));
+        return views.getFirst();
     }
 
     private boolean exposed(ResourceGroup<?> group, Direction side) {
