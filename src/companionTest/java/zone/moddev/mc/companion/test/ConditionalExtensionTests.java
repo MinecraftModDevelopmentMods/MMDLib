@@ -57,8 +57,16 @@ public final class ConditionalExtensionTests {
                 && level.getBlockState(above).is(Blocks.STONE)
                 && machine.fluids.getFluidInTank(0).getAmount() == 250,
             "Blocked vent preserves both the obstruction and recipe inputs");
+        h.assertTrue(
+            machine.features
+                .condition("$extensions.vent.blocked && !$extensions.ready"),
+            "Screen conditions see the blocked state");
         level.removeBlock(above, false);
         reconcile(h, machine);
+        h.assertTrue(
+            machine.features
+                .condition("$extensions.vent.present && $extensions.ready"),
+            "Screen conditions follow repairs");
         h.assertTrue(machine.hasExtension("vent") && machine.extensionsReady(),
             "Free space permits processing");
         for (int i = 0; i < 4; i++)

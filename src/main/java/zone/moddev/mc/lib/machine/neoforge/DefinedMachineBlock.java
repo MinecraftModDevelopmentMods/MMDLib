@@ -120,9 +120,15 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
     protected void tick(BlockState state,
         net.minecraft.server.level.ServerLevel level, BlockPos pos,
         net.minecraft.util.RandomSource random) {
-        if (level.getBlockEntity(pos) instanceof DefinedMachineEntity machine)
+        if (level.getBlockEntity(pos) instanceof DefinedMachineEntity machine) {
+            if (!extensions.isEmpty()) {
+                MachineExtensions.repair(level, pos, state);
+                if (machine.isRemoved())
+                    return;
+                machine.requests.publish();
+            }
             machine.flushVisuals();
-        MachineExtensions.repair(level, pos, state);
+        }
     }
 
     @Override

@@ -8,7 +8,9 @@ import java.util.Set;
 
 import net.minecraft.nbt.CompoundTag;
 
+import zone.moddev.mc.lib.api.util.ChangeSignal;
 import zone.moddev.mc.lib.machine.definition.MachineExtension;
+import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity.ExtensionStatus;
 import zone.moddev.mc.lib.machine.presentation.VisualCondition;
 import zone.moddev.mc.lib.machine.presentation.VisualVariables;
 
@@ -22,6 +24,50 @@ final class ExtensionRequests {
     private final Set<String> installed = new HashSet<>();
     private final DefinedMachineEntity owner;
     private VisualVariables variables;
+    private final Map<String, ExtensionStatus> reported = new HashMap<>();
+    final ChangeSignal changes = new ChangeSignal();
+
+    String status(MachineExtension spec) {
+        return reported.getOrDefault(spec.id(),
+            spec.when() == null
+                ? ExtensionStatus.MISSING
+                : ExtensionStatus.INACTIVE)
+            .name();
+    }
+
+    void publish() {
+        boolean changed = false;
+        for (var spec : owner.definition.behavior().extensions()) {
+            var status = owner.extensionStatus(spec);
+            changed |= reported.put(spec.id(), status) != status;
+        }
+        if (changed) {
+            changes.changed();
+            FeatureSync.send(owner);
+        }
+    }
+
+    void writeClient(CompoundTag tag) {
+        if (reported.isEmpty())
+            return;
+        var states = new CompoundTag();
+        reported.forEach((id, status) -> states.putString(id, status.name()));
+        tag.put("extension_status", states);
+    }
+
+    void readClient(CompoundTag tag) {
+        var states = tag.getCompound("extension_status");
+        boolean changed = false;
+        for (var spec : owner.definition.behavior().extensions()) {
+            if (!states.contains(spec.id()))
+                continue;
+            var status = ExtensionStatus.valueOf(states.getString(spec.id()));
+            changed |= reported.put(spec.id(), status) != status;
+        }
+        if (changed)
+            changes.changed();
+    }
+
     private long retryAt = Long.MAX_VALUE;
 
     // Block tick deduplication would let a long retry hide a new input change.
@@ -65,6 +111,9 @@ final class ExtensionRequests {
     boolean active(MachineExtension spec) {
         if (spec.when() == null)
             return true;
+        if (owner.getLevel() != null && owner.getLevel().isClientSide)
+            return reported.getOrDefault(spec.id(),
+                ExtensionStatus.INACTIVE) != ExtensionStatus.INACTIVE;
         return requested.computeIfAbsent(spec.id(), key -> {
             var condition = conditions.get(key);
             return condition.test(variables.snapshot(condition.variables()));

@@ -408,7 +408,8 @@ public class DefinedMachineEntity extends BaseMachine
         java.util.function.Supplier<VisualVariables> sharedVariables = () -> {
             if (graph[0] == null)
                 graph[0] = BuiltinVisualVariables.forProcessors(definition,
-                    runtimeProcessors, items, fluids, energy);
+                    runtimeProcessors, items, fluids, energy, requests::status,
+                    requests.changes);
             return graph[0];
         };
         features.bindVisualVariables(sharedVariables);
@@ -715,6 +716,7 @@ public class DefinedMachineEntity extends BaseMachine
     @Override
     protected void saveClientData(CompoundTag tag,
         net.minecraft.core.HolderLookup.Provider registries) {
+        requests.writeClient(tag);
         tag.put("visuals", visuals.write());
         for (int slot : previews.keySet())
             tag.put("item_display_" + slot, items.getStackInSlot(slot)
@@ -726,6 +728,7 @@ public class DefinedMachineEntity extends BaseMachine
     protected void loadClientData(CompoundTag tag,
         net.minecraft.core.HolderLookup.Provider registries) {
         shapes.refresh();
+        requests.readClient(tag);
         visuals.read(tag.getCompound("visuals"), this);
         previews.replaceAll((slot, old) -> ItemStack.parseOptional(registries,
             tag.getCompound("item_display_" + slot)));

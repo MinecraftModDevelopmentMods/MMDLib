@@ -93,6 +93,17 @@ class MachineExtensionTest {
     }
 
     @Test
+    void exposesStatusToAppearances() throws Exception {
+        var machine = load(TOP.replace("when=\"$processors.test.flag\"",
+            "when=\"$extensions.top.blocked\""));
+        var defaults = machine.visualDefaults();
+        assertEquals("MISSING", defaults.get("extensions.top.status"));
+        assertEquals(false, defaults.get("extensions.ready"));
+        assertTrue(machine.visualConditions().stream()
+            .anyMatch(c -> c.contains("$extensions.top.blocked")));
+    }
+
+    @Test
     void rejectAliasesOverlapsAndBadSources() {
         for (var invalid : List.of(TOP + TOP, TOP.replace("1 1 0", "0 0 0"),
             TOP.replace("exhibit/0", "exhibit/1"),
