@@ -269,6 +269,10 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
         BlockState replacement, boolean moved) {
         if (!state.is(replacement.getBlock()))
             MachineExtensions.remove(level, pos, state);
+        else if (!extensions.isEmpty()
+            && state.getValue(facingProperty()) != replacement
+                .getValue(facingProperty()))
+            MachineExtensions.reorient(level, pos, state, replacement);
         if (comparator && !state.is(replacement.getBlock()))
             level.updateNeighbourForOutputSignal(pos, this);
         if (!level.restoringBlockSnapshots)

@@ -193,6 +193,32 @@ public final class ConditionalExtensionTests {
     }
 
     @GameTest(template = "empty")
+    public static void externalRotationMovesOwnedParts(GameTestHelper h) {
+        var machine = place(h);
+        var level = h.getLevel();
+        var pos = machine.getBlockPos();
+        machine.energy.setStored(300);
+        reconcile(h, machine);
+        h.assertTrue(
+            machine.hasExtension("shaft") && machine.hasExtension("cap"),
+            "Initial mast");
+        level.setBlockAndUpdate(pos, machine.getBlockState()
+            .rotate(net.minecraft.world.level.block.Rotation.CLOCKWISE_90));
+        reconcile(h, machine);
+        h.assertTrue(level.isEmptyBlock(pos.east())
+            && level.isEmptyBlock(pos.east().above())
+            && machine.hasExtension("shaft") && machine.hasExtension("cap")
+            && machine.hasExtension("panel") && machine.hasExtension("vent"),
+            "Only the new footprint and stationary panel remain");
+        level.removeBlock(pos, false);
+        h.assertTrue(level.isEmptyBlock(pos.south())
+            && level.isEmptyBlock(pos.south().above())
+            && level.isEmptyBlock(pos.north())
+            && level.isEmptyBlock(pos.above()), "No orphan parts");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void mastWaitsForEveryCell(GameTestHelper h) {
         var machine = place(h);
         var level = h.getLevel();

@@ -272,6 +272,32 @@ final class MachineExtensions {
         }
     }
 
+    // A direct block-state rotation bypasses the wrench transaction. Its new
+    // state is already in the chunk, but the entity can still have the old one.
+    static void reorient(Level level, BlockPos origin, BlockState before,
+        BlockState after) {
+        if (level.isClientSide || level.restoringBlockSnapshots)
+            return;
+        var next = parts(after, origin);
+        var moved = parts(before, origin).stream()
+            .filter(p -> !next.contains(p) && p.present(level)).toList();
+        // Wrench rotations have already replaced the old parts.
+        clearOwned(level, moved);
+        if (!moved.isEmpty() && level
+            .getBlockEntity(origin) instanceof DefinedMachineEntity host) {
+            for (var batch : batches(next)) {
+                if (level.getBlockState(origin) != after)
+                    return;
+                if (host.requests.active(batch.getFirst().spec)
+                    && batch.stream().anyMatch(p -> moved.stream()
+                        .anyMatch(old -> old.spec == p.spec)))
+                    installBatch(level, origin, after, batch,
+                        new ArrayList<>());
+            }
+        }
+        level.scheduleTick(origin, after.getBlock(), 1);
+    }
+
     static void remove(Level level, BlockPos origin, BlockState state) {
         if (level.isClientSide || level.restoringBlockSnapshots)
             return;
