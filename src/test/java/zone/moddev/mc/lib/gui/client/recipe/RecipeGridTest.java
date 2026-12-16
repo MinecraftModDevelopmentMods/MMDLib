@@ -1,0 +1,40 @@
+package zone.moddev.mc.lib.gui.client.recipe;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.io.ByteArrayInputStream;
+
+import java.nio.charset.StandardCharsets;
+
+import org.junit.jupiter.api.Test;
+
+class RecipeGridTest {
+    private RecipeGrid parse(String xml) throws Exception {
+        return RecipeGrid.parse(
+            new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void customColumnsAndSprites() throws Exception {
+        assertEquals(RecipeGrid.DEFAULT, parse("<recipe-grid/>"));
+        var grid = parse(
+            "<recipe-grid input-columns='2' top='5' fluid-slot='demo:tank' arrow='demo:heat'/>");
+        assertEquals(2, grid.x(false, 2));
+        assertEquals(25, grid.y(false, 2));
+        assertEquals(5, grid.y(true, 2));
+        assertEquals("demo:tank", grid.fluidSlot().toString());
+        assertEquals("demo:heat", grid.arrow().toString());
+        assertEquals(RecipeGrid.DEFAULT.itemSlot(), grid.itemSlot());
+    }
+
+    @Test
+    void invalidGeometryAndExternalMarkupAreRejected() {
+        assertThrows(IllegalArgumentException.class,
+            () -> parse("<recipe-grid pitch='0'/>"));
+        assertThrows(IllegalArgumentException.class,
+            () -> parse("<recipe-grid width='32'/>"));
+        assertThrows(org.xml.sax.SAXException.class,
+            () -> parse("<!DOCTYPE recipe-grid><recipe-grid/>"));
+    }
+}

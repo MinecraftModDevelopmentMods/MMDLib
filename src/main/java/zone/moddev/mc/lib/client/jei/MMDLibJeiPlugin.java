@@ -10,13 +10,20 @@ import mezz.jei.api.registration.IRecipeRegistration;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.crafting.RecipeHolder;
 
 import zone.moddev.mc.lib.MMDLib;
 import zone.moddev.mc.lib.api.MaterialEventTypes;
 import zone.moddev.mc.lib.common.recipes.CrushingRecipe;
 import zone.moddev.mc.lib.common.runtime.CrackhammerEvents;
 import zone.moddev.mc.lib.common.runtime.ItemEventBridge;
+import zone.moddev.mc.lib.gui.client.recipe.MachineRecipeView;
+import zone.moddev.mc.lib.gui.client.recipe.RecipeGrid;
+import zone.moddev.mc.lib.machine.definition.MachineDefinition;
+import zone.moddev.mc.lib.machine.neoforge.MachineContent;
+import zone.moddev.mc.lib.machine.recipe.MachineRecipeEntry;
 import zone.moddev.mc.lib.machine.recipe.MachineRecipeType;
 
 /**
@@ -61,13 +68,30 @@ public final class MMDLibJeiPlugin implements IModPlugin {
         registration.addRecipeCategories(
             new CrushingCategory(registration.getJeiHelpers().getGuiHelper()));
         var level = Minecraft.getInstance().level;
-        for (var type : machineRecipeTypes())
-            registration.addRecipeCategories(MachineRecipeCategory.create(type,
-                level == null
-                    ? List.of()
-                    : MachineRecipeCategory
-                        .shown(type.recipes(level.getRecipeManager())),
-                registration.getJeiHelpers()));
+        for (var type : machineRecipeTypes()) {
+            List<RecipeHolder<MachineRecipeEntry>> recipes = level == null
+                ? List.of()
+                : MachineRecipeCategory
+                    .shown(type.recipes(level.getRecipeManager()));
+            var grid = RecipeGrid.find(type.id());
+            if (grid.isEmpty()) {
+                registration.addRecipeCategories(MachineRecipeCategory
+                    .create(type, recipes, registration.getJeiHelpers()));
+                continue;
+            }
+            var ghosts = MachineDefinition.ghostInputsFor(
+                MachineContent.definitions().values(), type.id());
+            var title = Component.translatableWithFallback(
+                "jei." + type.id().getNamespace() + "." + type.id().getPath(),
+                type.id().toString());
+            var views = new java.util.HashMap<ResourceLocation, MachineRecipeView>();
+            registration.addRecipeCategories(new GridRecipeCategory<>(
+                MachineRecipeCategory.recipeType(type), title, null, recipes,
+                holder -> views.computeIfAbsent(holder.id(),
+                    id -> new MachineRecipeView(holder.value().recipe(),
+                        grid.get(), Component.empty(), ghosts)),
+                RecipeHolder::id));
+        }
     }
 
     @Override

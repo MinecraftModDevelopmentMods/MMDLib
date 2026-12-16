@@ -2937,6 +2937,37 @@ The drawer supplies native item rendering. An optional JEI category extends
 `presentation(T recipe)`; its adapter creates JEI ingredient slots and tooltip
 areas, preserving ingredient lookup without duplicating layout/artwork.
 
+#### Shared recipe grids
+
+For a `MachineRecipe`, use `MachineRecipeView` from
+`zone.moddev.mc.lib.gui.client.recipe` as the drawer choice. Load the grid once
+per catalog projection with `RecipeGrid.find(typeId).orElse(RecipeGrid.DEFAULT)`.
+Pass the same view to `GridRecipeCategory` in a custom JEI plugin. Its constructor
+takes the JEI type, title, icon, entries, view function and recipe ID function.
+The drawer cycles through alternatives and JEI indexes every alternative.
+
+For a registered machine recipe type such as `example:press`, adding
+`assets/example/recipe_layouts/press.xml` opts the built-in JEI integration into
+the grid automatically. Without that resource, the standard JEI layout stays in
+use. Resource packs can override the file. Reopen the world to rebuild both the
+catalog and JEI categories after layout edits.
+
+```xml
+<recipe-grid width="155" pitch="20" top="2"
+             input-x="2" input-columns="3" output-x="76" output-columns="4"
+             item-slot="mmdlib:slot" fluid-slot="example:tank_frame"
+             arrow="example:press_arrow" arrow-x="62" arrow-y="4"
+             arrow-width="12" arrow-height="12"/>
+```
+
+Coordinates refer to the top left of each 16-pixel ingredient. The 18-pixel
+frame extends one pixel around it. Each side wraps at its own column count.
+Pitch controls both horizontal and vertical spacing. Keep it at least 18.
+Sprite IDs use the GUI atlas, so `example:press_arrow` resolves to
+`assets/example/textures/gui/sprites/press_arrow.png`. Omit attributes to use
+the defaults, including `mmdlib:slot` for both frames and
+`mmdlib:progress_arrow` for the arrow. Keep the two grids and arrow apart.
+
 The recipe API itself has no JEI dependency. Consumers keep machine-specific
 recipe policy, catalog construction and action validation. Refresh cached catalogs
 when synchronized recipes/tags change. Drawer choices are previews, never authority.
