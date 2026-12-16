@@ -1,0 +1,9 @@
+<machine xmlns="https://moddev.zone/mmdlib/machine" version="1"
+         extends="mmdlib_companion:test/upgraded_fluid_still" name="Conditional Still">
+  <extensions>
+    <extension id="vent" offset="0 1 0" when="$energy.energy.stored &gt; 0"
+               required-for-processing="true">
+      <appearance model="minecraft:block/iron_block"/>
+    </extension>
+  </extensions>
+</machine>

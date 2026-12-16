@@ -487,7 +487,11 @@ public class DefinedMachineEntity extends BaseMachine
     }
 
     public enum ExtensionStatus {
-        INACTIVE, PRESENT, MISSING, BLOCKED, OBSTRUCTED, UNLOADED
+        INACTIVE, PRESENT, MISSING, BLOCKED, OBSTRUCTED, UNLOADED;
+
+        public boolean ready() {
+            return this == INACTIVE || this == PRESENT;
+        }
     }
 
     public ExtensionStatus extensionStatus(String id) {
@@ -529,8 +533,7 @@ public class DefinedMachineEntity extends BaseMachine
 
     public boolean extensionsReady() {
         for (var part : definition.behavior().extensions())
-            if (part.requiredForProcessing()
-                && extensionStatus(part) != ExtensionStatus.PRESENT)
+            if (part.requiredForProcessing() && !extensionStatus(part).ready())
                 return false;
         return true;
     }
