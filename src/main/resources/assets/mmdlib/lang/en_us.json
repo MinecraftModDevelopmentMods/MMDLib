@@ -109,6 +109,8 @@
   "screen.mmdlib.face.short.right": "R",
   "screen.mmdlib.face.short.top": "T",
   "screen.mmdlib.face.short.bottom": "D",
+  "screen.mmdlib.automation.controller": "Controller",
+  "screen.mmdlib.automation.inactive": "%s (inactive)",
   "screen.mmdlib.automation.open": "Inventory side configuration",
   "screen.mmdlib.automation.configure": "Configure add-on",
   "screen.mmdlib.automation.filter": "Configure this filter",

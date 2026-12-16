@@ -58,6 +58,9 @@ public class MachineMenu extends AbstractContainerMenu {
     private final Map<Integer, Object> values = new HashMap<>();
     private final ScreenHost host;
     private final net.minecraft.core.BlockPos interactionAnchor;
+    net.minecraft.core.BlockPos interactionAnchor() {
+        return interactionAnchor;
+    }
     private final String interactionIdentity;
     private final Player owner;
     private final MenuComponents components;

@@ -41,8 +41,13 @@ public final class SideConfigDrawer extends Drawer {
     private final Minecraft mc = Minecraft.getInstance();
     private final FaceConfigRenderer faces = new FaceConfigRenderer();
     private int verticalOffset, keyboardGroup;
-    private final ColourButtonBar<Integer> colourBar;
-    private final List<Integer> displayOrder;
+    private ColourButtonBar<Integer> colourBar;
+    private final List<Integer> allOrder;
+    private List<Integer> displayOrder;
+    private final List<String> endpoints;
+    private final int header;
+    private String current;
+    private Rect blockSelector;
     private final Map<String, List<zone.moddev.mc.lib.gui.model.Element>> groupHighlights;
     private final Map<Element, Integer> groupColours = new IdentityHashMap<>();
     private Component tooltip;
@@ -73,10 +78,27 @@ public final class SideConfigDrawer extends Drawer {
                 .filter(indices::containsKey).findFirst()
                 .ifPresent(id -> groupColours.put(element,
                     groups.get(indices.get(id)).colour()));
-        displayOrder = GroupOrder.of(definitionModel,
+        allOrder = GroupOrder.of(definitionModel,
             associations.stream().map(ElementGroup::id).toList(),
             element -> element.associatedGroups(definitionModel, associations))
             .stream().map(indices::get).toList();
+        endpoints = groups.stream().map(group -> group.endpoint()).distinct()
+            .toList();
+        header = endpoints.size() == 1 && endpoints.getFirst().isEmpty()
+            ? 0
+            : 17;
+        syncEndpoint();
+    }
+
+    private void syncEndpoint() {
+        var groups = model.inventory.groups();
+        String endpoint = groups.get(model.selected()).endpoint();
+        if (endpoint.equals(current))
+            return;
+        current = endpoint;
+        verticalOffset = 0;
+        displayOrder = allOrder.stream()
+            .filter(i -> groups.get(i).endpoint().equals(endpoint)).toList();
         colourBar = new ColourButtonBar<>(
             displayOrder.stream()
                 .map(index -> new ColourButtonBar.Entry<>(index,
@@ -108,31 +130,34 @@ public final class SideConfigDrawer extends Drawer {
     }
 
     private Rect face(int index) {
-        return AutomationLayout.face(index).offset(body.x(), body.y());
+        return AutomationLayout.face(index).offset(body.x(), body.y() + header);
     }
 
     private Rect configButton(int local) {
         if (local < COLUMNS)
             return AddonDialog.buttonBelow(module(local));
         return model.inventoryView(model.selected())
-            .filterToggleBounds(local - COLUMNS).offset(body.x(), body.y());
+            .filterToggleBounds(local - COLUMNS)
+            .offset(body.x(), body.y() + header);
     }
 
     private Rect module(int column) {
         return model.inventoryView(model.selected()).drawerSlotBounds(column)
-            .offset(body.x(), body.y());
+            .offset(body.x(), body.y() + header);
     }
 
     private Rect filter(int column) {
         return model.inventoryView(model.selected())
-            .drawerSlotBounds(COLUMNS + column).offset(body.x(), body.y());
+            .drawerSlotBounds(COLUMNS + column)
+            .offset(body.x(), body.y() + header);
     }
 
     private int count() {
-        return model.inventory.groups().size();
+        return displayOrder.size();
     }
 
     public void layout() {
+        syncEndpoint();
         Rect panel = panel();
         tab = super.tabBounds();
         boolean hasFilterSlot = false, hasFilter = false;
@@ -152,12 +177,14 @@ public final class SideConfigDrawer extends Drawer {
                     contentHeight = Math.max(contentHeight,
                         model.inventoryView(model.selected())
                             .drawerSlotBounds(c).bottom() + 16);
-        int baseHeight = Math.max(contentHeight,
+        int baseHeight = Math.max(contentHeight + header,
             16 + Math.min(count(), AutomationLayout.SELECTOR_LIMIT)
                 * AutomationLayout.SELECTOR_PITCH);
         body = contentBounds(WIDTH, baseHeight,
             SideDrawerLayout.HeightLimit.SCREEN);
-        model.position(body.x() - panel.x(), body.y() - panel.y());
+        blockSelector = new Rect(body.x() + AutomationLayout.EDITOR_X,
+            body.y() + 4, WIDTH - AutomationLayout.EDITOR_X - 4, 13);
+        model.position(body.x() - panel.x(), body.y() + header - panel.y());
         syncSlots();
         int shown = Math.max(1,
             Math.min(Math.min(count(), AutomationLayout.SELECTOR_LIMIT),
@@ -239,7 +266,7 @@ public final class SideConfigDrawer extends Drawer {
                 });
             slotGroup = group;
         }
-        slotFragment.place(body.x(), body.y(), body);
+        slotFragment.place(body.x(), body.y() + header, body);
     }
 
     private void swatch(GuiGraphics g, Rect r, int group, int mx, int my) {
@@ -249,7 +276,9 @@ public final class SideConfigDrawer extends Drawer {
         int border = selected ? 2 : 1;
         g.fill(r.x() + border, r.y() + border, r.right() - border,
             r.bottom() - border,
-            0xff000000 | model.inventory.group(group).colour());
+            model.inventory.group(group).available()
+                ? 0xff000000 | model.inventory.group(group).colour()
+                : 0xff777777);
         if (r.contains(mx, my)) {
             tooltip = model.inventory.group(group).name();
             highlight(g, group);
@@ -270,6 +299,8 @@ public final class SideConfigDrawer extends Drawer {
         }
         if (!model.open())
             return;
+        if (header != 0)
+            drawBlockSelector(g, mx, my);
         g.fill(body.x() + AutomationLayout.SELECTOR_WIDTH, body.y() + 5,
             body.x() + AutomationLayout.SELECTOR_WIDTH + 1, body.bottom() - 5,
             0xff526788);
@@ -317,11 +348,37 @@ public final class SideConfigDrawer extends Drawer {
                 ElementHighlight.emphasis(0xff000000 | selected.colour()));
     }
 
+    private void drawBlockSelector(GuiGraphics g, int mx, int my) {
+        var r = blockSelector;
+        boolean hover = r.contains(mx, my);
+        boolean multiple = endpoints.size() > 1;
+        var label = current.isEmpty()
+            ? Component.translatable("screen.mmdlib.automation.controller")
+            : Component.literal(current.replace('_', ' '));
+        boolean online = model.inventory.group(model.selected()).available();
+        g.fill(r.x(), r.y(), r.right(), r.bottom(),
+            hover && multiple ? 0xff526788 : 0xff354965);
+        if (multiple) {
+            arrow(g, new Rect(r.x() + 3, r.y() + 3, 4, 7), false, false);
+            arrow(g, new Rect(r.right() - 6, r.y() + 3, 4, 7), true, false);
+        }
+        g.drawCenteredString(mc.font,
+            mc.font.plainSubstrByWidth(label.getString(), r.width() - 16),
+            r.x() + r.width() / 2, r.y() + 3, online ? 0xffffff : 0xaaaaaa);
+        if (hover)
+            tooltip = online
+                ? label
+                : Component.translatable("screen.mmdlib.automation.inactive",
+                    label);
+    }
+
     private void drawFace(GuiGraphics g, int index, int mx, int my) {
         var r = face(index);
         var mode = model.mode(model.selected(), index);
         var relative = RelativeFace.values()[index];
-        boolean available = model.faceAvailable(model.selected(), index);
+        var group = model.inventory.group(model.selected());
+        boolean available = group.available()
+            && model.faceAvailable(model.selected(), index);
         if (!available) {
             FaceConfigRenderer.unavailable(g, r);
             if (r.contains(mx, my))
@@ -331,9 +388,15 @@ public final class SideConfigDrawer extends Drawer {
                     Component.translatable("screen.mmdlib.face.unavailable"));
             return;
         }
-        var neighbour = faces.render(g, r, screen.getMenu().blockEntity,
-            model.inventory.group(model.selected()).world(relative),
-            available && mode.canInsert(), available && mode.canExtract());
+        var host = screen.getMenu().blockEntity;
+        var pos = group.origin(host.getBlockPos())
+            .relative(group.world(relative));
+        var level = host.getLevel();
+        var neighbour = faces.draw(g, r,
+            level != null && level.hasChunkAt(pos)
+                ? level.getBlockState(pos)
+                : null,
+            mode.canInsert(), mode.canExtract());
         if (r.contains(mx, my))
             faceTooltip = List.of(
                 Component.translatable(
@@ -370,7 +433,11 @@ public final class SideConfigDrawer extends Drawer {
         if (pending())
             return false;
         int group = model.inventory.index(selection.key());
-        if (!model.send("select", Math.max(0, group), -1, "", 0, ""))
+        var initial = model.inventory.group(model.selected()).endpoint();
+        if (group < 0 || !initial.isEmpty()
+            && !initial.equals(model.inventory.group(group).endpoint()))
+            group = model.selected();
+        if (!model.send("select", group, -1, "", 0, ""))
             return false;
         activated();
         return true;
@@ -474,6 +541,22 @@ public final class SideConfigDrawer extends Drawer {
                 "");
             return true;
         }
+        if (model.open() && header != 0 && blockSelector.contains(x, y)) {
+            if (endpoints.size() > 1) {
+                int step = button == 1
+                    || x < blockSelector.x() + blockSelector.width() / 2
+                        ? -1
+                        : 1;
+                String next = endpoints.get(Math.floorMod(
+                    endpoints.indexOf(current) + step, endpoints.size()));
+                int index = allOrder.stream()
+                    .filter(
+                        i -> model.inventory.group(i).endpoint().equals(next))
+                    .findFirst().orElseThrow();
+                send("select", index, -1, "", 0, "");
+            }
+            return true;
+        }
         if (colourBar.click(x, y))
             return true;
         if (!model.open())
@@ -499,7 +582,9 @@ public final class SideConfigDrawer extends Drawer {
         }
         for (int f = 0; f < 6; f++)
             if (face(f).contains(x, y)) {
-                if (!model.faceAvailable(model.selected(), f))
+                var group = model.inventory.group(model.selected());
+                if (!group.available() || !group.sides().configurable()
+                    || !model.faceAvailable(model.selected(), f))
                     return true;
                 send("face", model.selected(), -1,
                     model.mode(model.selected(), f).name(), f,
