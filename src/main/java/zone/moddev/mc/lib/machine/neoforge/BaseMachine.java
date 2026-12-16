@@ -270,12 +270,15 @@ public abstract class BaseMachine extends BlockEntity
             beforeMachineTick();
         boolean paused = redstone != null && redstone.paused();
         var inventory = configuredInventory();
+        boolean canProcess = structureReady
+            && (!(this instanceof DefinedMachineEntity defined)
+                || defined.extensionsReady())
+            && processingAllowed();
         if (inventory != null)
-            inventory.tick(structureReady && processingAllowed(), paused,
-                pausePolicy(), structureReady);
+            inventory.tick(canProcess, paused, pausePolicy(), structureReady);
         else
-            features.tick(level, structureReady && processingAllowed()
-                && pausePolicy().processingEnabled(paused));
+            features.tick(level,
+                canProcess && pausePolicy().processingEnabled(paused));
         if (structureReady)
             afterMachineTick();
         var fluids = screenFluids();

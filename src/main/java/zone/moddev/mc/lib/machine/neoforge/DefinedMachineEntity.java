@@ -27,6 +27,7 @@ import zone.moddev.mc.lib.gui.drawer.BuiltinDrawers;
 import zone.moddev.mc.lib.gui.drawer.DrawerDefinition;
 import zone.moddev.mc.lib.gui.drawer.DrawerSettings;
 import zone.moddev.mc.lib.machine.definition.MachineDefinition;
+import zone.moddev.mc.lib.machine.definition.MachineExtension;
 import zone.moddev.mc.lib.machine.definition.MachineFeatureDefinition;
 import zone.moddev.mc.lib.machine.definition.MachineFeatureTypes;
 import zone.moddev.mc.lib.machine.feature.RecipeProcessor;
@@ -443,6 +444,46 @@ public class DefinedMachineEntity extends BaseMachine
     public net.minecraft.world.phys.shapes.VoxelShape shape(
         net.minecraft.core.Direction facing) {
         return shapes.shape(facing);
+    }
+
+    public enum ExtensionStatus {
+        PRESENT, MISSING, BLOCKED, UNLOADED
+    }
+
+    public ExtensionStatus extensionStatus(String id) {
+        for (var extension : definition.behavior().extensions())
+            if (extension.id().equals(id))
+                return extensionStatus(extension);
+        throw new IllegalArgumentException(
+            "Unknown extension " + id + " on " + definition.id());
+    }
+
+    public boolean hasExtension(String id) {
+        return extensionStatus(id) == ExtensionStatus.PRESENT;
+    }
+
+    public ExtensionStatus extensionStatus(MachineExtension extension) {
+        var face = facing();
+        var pos = worldPosition.offset(extension.offset(face));
+        if (level == null || !level.hasChunkAt(pos))
+            return ExtensionStatus.UNLOADED;
+        if (level.isOutsideBuildHeight(pos))
+            return ExtensionStatus.BLOCKED;
+        var state = level.getBlockState(pos);
+        if (state.isAir())
+            return ExtensionStatus.MISSING;
+        return state.getBlock() instanceof MachineExtensionBlock part
+            && part.spec() == extension && state == part.oriented(face)
+                ? ExtensionStatus.PRESENT
+                : ExtensionStatus.BLOCKED;
+    }
+
+    public boolean extensionsReady() {
+        for (var part : definition.behavior().extensions())
+            if (part.requiredForProcessing()
+                && extensionStatus(part) != ExtensionStatus.PRESENT)
+                return false;
+        return true;
     }
 
     public Level level() {
