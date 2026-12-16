@@ -281,7 +281,12 @@ public final class MachinePorts {
         var extension = extensions.get(port.endpoint());
         if (rules.putIfAbsent(id, port) != null)
             throw new IllegalArgumentException("Duplicate port " + id);
-        var mode = port.mode() == null ? source.supported() : port.mode();
+        // Implicit controllers pass their legacy mode explicitly above.
+        var mode = port.mode() != null
+            ? port.mode()
+            : source.type() == ResourceType.ENERGY
+                ? host.definition.power().portMode()
+                : source.supported();
         var unavailable = java.util.EnumSet.allOf(RelativeFace.class);
         unavailable.removeAll(port.sides());
         var group = new ResourceGroup<>(id, source.name(), source.colour(),

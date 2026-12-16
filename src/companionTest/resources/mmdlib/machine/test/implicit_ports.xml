@@ -5,6 +5,7 @@
       <appearance model="minecraft:block/iron_block"/>
       <automation>
         <port group="left_output" sides="top"/>
+        <port group="energy" mode="output" sides="bottom right" unsided="true"/>
       </automation>
     </extension>
   </extensions>

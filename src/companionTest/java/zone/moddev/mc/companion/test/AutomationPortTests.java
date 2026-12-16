@@ -35,6 +35,32 @@ public final class AutomationPortTests {
     }
 
     @GameTest(template = "empty")
+    public static void dockAndBatteryRespectLiveExportPolicy(GameTestHelper h) {
+        var host = PortingHooksTests.place(h, "test/implicit_ports");
+        var level = h.getLevel();
+        var pos = host.getBlockPos();
+        var cap = Capabilities.EnergyStorage.BLOCK;
+        host.energy.setStored(200);
+        var base = level.getCapability(cap, pos, null);
+        var output = level.getCapability(cap, pos.above(), Direction.DOWN);
+        var denied = level.getCapability(cap, pos.above(), Direction.EAST);
+        h.assertTrue(
+            base.extractEnergy(50, false) == 50
+                && output.extractEnergy(50, false) == 50 && !output.canReceive()
+                && denied.extractEnergy(50, false) == 0,
+            "Implicit controller export survives and the dock enforces provider limits");
+        host.features
+            .findProcessor("battery",
+                zone.moddev.mc.companion.BatteryBank.class)
+            .orElseThrow().setPaused(true);
+        h.assertTrue(
+            output.extractEnergy(50, false) == 0
+                && base.extractEnergy(50, false) == 0,
+            "Retained views obey the provider when it pauses");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void dockDoesNotRenumberControllerSlots(GameTestHelper h) {
         var host = PortingHooksTests.place(h, "test/implicit_ports");
         var level = h.getLevel();

@@ -75,7 +75,7 @@ public record AutomationPorts(boolean explicitController, List<Port> ports) {
                 if (group.automation())
                     available.put(group.id(), group.mode());
         if (definition.power() != null)
-            available.put("energy", IoMode.INPUT);
+            available.put("energy", definition.power().portMode());
         int implicit = explicitController ? 0 : available.size();
         for (var group : customGroups(definition)) {
             String id = group.id();
