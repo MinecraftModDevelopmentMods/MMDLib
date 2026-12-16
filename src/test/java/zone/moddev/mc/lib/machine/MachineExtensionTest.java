@@ -104,6 +104,29 @@ class MachineExtensionTest {
     }
 
     @Test
+    void groupsShareRequestsAndKeepDistinctIdentities() throws Exception {
+        var group = """
+            <group id="mast" when="$processors.test.flag" atomic="true" required-for-processing="true">
+              <extension id="shaft" offset="0 1 0"><appearance invisible="true"/></extension>
+              <extension id="cap" offset="0 2 0"><appearance invisible="true"/></extension>
+            </group>
+            """;
+        var parts = load(group).behavior().extensions();
+        assertEquals(2, parts.size());
+        for (var part : parts) {
+            assertEquals("mast", part.atomicGroup());
+            assertEquals("$processors.test.flag", part.when());
+            assertTrue(part.requiredForProcessing());
+        }
+        assertThrows(IllegalArgumentException.class, () -> load(
+            group.replace("id=\"cap\"", "id=\"cap\" when=\"true\"")));
+        assertThrows(IllegalArgumentException.class,
+            () -> load(group.replace("0 2 0", "0 1 0")));
+        assertThrows(IllegalArgumentException.class,
+            () -> load(group.replace("atomic=\"true\"", "storage=\"items\"")));
+    }
+
+    @Test
     void rejectAliasesOverlapsAndBadSources() {
         for (var invalid : List.of(TOP + TOP, TOP.replace("1 1 0", "0 0 0"),
             TOP.replace("exhibit/0", "exhibit/1"),

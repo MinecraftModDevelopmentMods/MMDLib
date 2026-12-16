@@ -36,6 +36,41 @@ public final class ConditionalExtensionTests {
     }
 
     @GameTest(template = "empty")
+    public static void mastWaitsForEveryCell(GameTestHelper h) {
+        var machine = place(h);
+        var level = h.getLevel();
+        var shaft = machine.getBlockPos().east();
+        var cap = shaft.above();
+        level.setBlockAndUpdate(cap, Blocks.STONE.defaultBlockState());
+        machine.energy.setStored(300);
+        reconcile(h, machine);
+        h.assertTrue(
+            machine.hasExtension("vent") && level.isEmptyBlock(shaft)
+                && level.getBlockState(cap).is(Blocks.STONE)
+                && !machine.extensionsReady(),
+            "Obstructed cap suppresses the whole mast and preserves unrelated parts");
+        level.removeBlock(cap, false);
+        reconcile(h, machine);
+        h.assertTrue(
+            machine.hasExtension("shaft") && machine.hasExtension("cap")
+                && machine.extensionsReady(),
+            "The whole mast installs together");
+        level.setBlockAndUpdate(shaft, Blocks.STONE.defaultBlockState());
+        reconcile(h, machine);
+        h.assertTrue(
+            level.isEmptyBlock(cap)
+                && level.getBlockState(shaft).is(Blocks.STONE),
+            "A broken group retracts owned siblings only");
+        machine.energy.setStored(0);
+        reconcile(h, machine);
+        h.assertTrue(
+            machine.extensionsReady()
+                && level.getBlockState(shaft).is(Blocks.STONE),
+            "An inactive mast leaves the foreign block untouched");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void blockedVentPausesAndRecovers(GameTestHelper h) {
         var machine = place(h);
         var level = h.getLevel();

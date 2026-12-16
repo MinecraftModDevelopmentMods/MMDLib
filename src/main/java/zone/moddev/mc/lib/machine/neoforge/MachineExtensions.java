@@ -67,15 +67,68 @@ final class MachineExtensions {
                 .toList();
     }
 
+    // Each ungrouped part is its own placement transaction.
+    private static java.util.Collection<List<Part>> batches(List<Part> parts) {
+        var batches = new LinkedHashMap<String, List<Part>>();
+        for (var part : parts) {
+            var group = part.spec.atomicGroup();
+            var key = group == null
+                ? "part:" + part.spec.id()
+                : "group:" + group;
+            batches.computeIfAbsent(key, ignored -> new ArrayList<>())
+                .add(part);
+        }
+        return batches.values();
+    }
+
+    private static boolean required(List<Part> batch) {
+        return batch.stream().anyMatch(p -> p.spec.requiredForPlacement());
+    }
+
+    private static void clearOwned(Level level, List<Part> parts) {
+        for (var part : parts)
+            if (part.present(level))
+                level.removeBlock(part.pos, false);
+    }
+
+    private static boolean installBatch(Level level, BlockPos origin,
+        BlockState state, List<Part> batch, List<Part> placed) {
+        for (var part : batch)
+            if (!part.present(level) && !part.clear(level))
+                return false;
+        int start = placed.size();
+        boolean complete = false;
+        try {
+            for (var part : batch) {
+                if (part.present(level))
+                    continue;
+                if (level.getBlockState(origin) != state || !part.clear(level)
+                    || !level.setBlock(part.pos, part.state, Block.UPDATE_ALL))
+                    return false;
+                placed.add(part);
+            }
+            complete = level.getBlockState(origin) == state
+                && batch.stream().allMatch(p -> p.present(level));
+            return complete;
+        } finally {
+            if (!complete) {
+                var added = placed.subList(start, placed.size());
+                clearOwned(level, added);
+                added.clear();
+            }
+        }
+    }
+
     static boolean fits(Level level, BlockPos origin, BlockState state,
         Player player) {
-        for (var part : initial(state, origin)) {
-            if (!part.clear(level)) {
-                if (part.spec.requiredForPlacement())
+        for (var batch : batches(initial(state, origin))) {
+            if (batch.stream().anyMatch(p -> !p.clear(level))) {
+                if (required(batch))
                     return false;
                 continue;
             }
-            if (player != null && !level.mayInteract(player, part.pos))
+            if (player != null && batch.stream()
+                .anyMatch(p -> !level.mayInteract(player, p.pos)))
                 return false;
         }
         return true;
@@ -90,26 +143,17 @@ final class MachineExtensions {
         var placed = new ArrayList<Part>();
         boolean success = false;
         try {
-            for (var part : footprint) {
-                if (part.present(level))
-                    continue;
-                if (level.getBlockState(origin) != state)
+            for (var batch : batches(footprint))
+                if (!installBatch(level, origin, state, batch, placed)
+                    && required(batch))
                     return false;
-                if (part.clear(level)
-                    && level.setBlock(part.pos, part.state, Block.UPDATE_ALL)) {
-                    placed.add(part);
-                } else if (part.spec.requiredForPlacement())
-                    return false;
-            }
             success = level.getBlockState(origin) == state
                 && footprint.stream().allMatch(
                     p -> !p.spec.requiredForPlacement() || p.present(level));
             return success;
         } finally {
             if (!success)
-                for (var part : placed)
-                    if (part.present(level))
-                        level.removeBlock(part.pos, false);
+                clearOwned(level, placed);
         }
     }
 
@@ -206,30 +250,33 @@ final class MachineExtensions {
             return;
         if (!(level.getBlockEntity(pos) instanceof DefinedMachineEntity host))
             return;
-        for (var part : parts(state, pos)) {
+        for (var batch : batches(parts(state, pos))) {
             if (level.getBlockState(pos) != state)
                 return;
-            if (!level.hasChunkAt(part.pos)) {
-                host.requests.retryLater();
+            var requests = host.requests;
+            if (batch.stream().anyMatch(p -> !level.hasChunkAt(p.pos))) {
+                requests.retryLater();
                 continue;
             }
-            if (!host.requests.active(part.spec)) {
-                if (part.present(level))
-                    level.removeBlock(part.pos, false);
-                host.requests.mark(part.spec, false);
+            if (!requests.active(batch.getFirst().spec)) {
+                clearOwned(level, batch);
+                batch.forEach(p -> requests.mark(p.spec, false));
                 continue;
             }
-            if (part.present(level)) {
-                host.requests.mark(part.spec, true);
-                continue;
+            if (!batch.stream().allMatch(p -> p.present(level))) {
+                boolean attempt = batch.stream().allMatch(
+                    p -> p.present(level) || requests.shouldInstall(p.spec));
+                if (!attempt || !installBatch(level, pos, state, batch,
+                    new ArrayList<>())) {
+                    // A broken group must never leave a partial structure
+                    // behind.
+                    clearOwned(level, batch);
+                    if (attempt)
+                        requests.retryLater();
+                    continue;
+                }
             }
-            if (!host.requests.shouldInstall(part.spec))
-                continue;
-            if (!part.clear(level)
-                || !level.setBlock(part.pos, part.state, Block.UPDATE_ALL))
-                host.requests.retryLater();
-            else
-                host.requests.mark(part.spec, true);
+            batch.forEach(p -> requests.mark(p.spec, true));
         }
     }
 }

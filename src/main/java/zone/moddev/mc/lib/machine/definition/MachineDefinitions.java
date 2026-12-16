@@ -371,7 +371,7 @@ public final class MachineDefinitions {
             Set.of("block", "appearance", "storage", "groups", "recipe-type",
                 "processor", "redstone", "recovery", "screen", "shapes",
                 "visualizers", "upgrades", "feature", "layout", "extensions")),
-        Map.entry("extensions", Set.of("extension")),
+        Map.entry("extensions", Set.of("extension", "group")),
         Map.entry("extension", Set.of("appearance", "shapes")),
         Map.entry("storage", Set.of("energy", "items", "fluids")),
         Map.entry("fluids", Set.of("tank", "tanks")),
@@ -385,6 +385,10 @@ public final class MachineDefinitions {
         Map.entry("feature", Set.of("drawer")));
 
     private static void validateTree(Node node) {
+        validateTree(node, false);
+    }
+
+    private static void validateTree(Node node, boolean extensionGroup) {
         if (node.name().equals("screen")
             && node.namespace().equals(ScreenReader.NAMESPACE))
             return;
@@ -396,7 +400,10 @@ public final class MachineDefinitions {
             return;
         }
         if (!Set.of("generator", "feature").contains(node.name())) {
-            var allowed = ATTRIBUTES.get(node.name());
+            var allowed = extensionGroup
+                ? Set.of("id", "when", "atomic", "required-for-processing",
+                    "required-for-placement", "auto-repair")
+                : ATTRIBUTES.get(node.name());
             if (allowed == null)
                 throw error(node, "Unknown machine element " + node.name());
             for (var attr : node.attributes().keySet())
@@ -444,13 +451,16 @@ public final class MachineDefinitions {
             required(node, "name");
         var seen = new HashSet<String>();
         for (var child : node.children()) {
-            if (!CHILDREN.getOrDefault(node.name(), Set.of())
-                .contains(child.name()))
+            if (extensionGroup
+                ? !child.name().equals("extension")
+                : !CHILDREN.getOrDefault(node.name(), Set.of())
+                    .contains(child.name()))
                 throw error(child, "Unexpected child of " + node.name());
             var key = key(node, child);
             if (key != null && !seen.add(key))
                 throw error(child, "Duplicate definition " + key);
-            validateTree(child);
+            validateTree(child, node.name().equals("extensions")
+                && child.name().equals("group"));
         }
     }
 
@@ -754,43 +764,72 @@ public final class MachineDefinitions {
         if (section == null)
             return List.of();
         var result = new ArrayList<MachineExtension>();
-        for (var node : section.children()) {
-            String name = required(node, "id");
-            if (!name.matches("[a-z0-9_.-]+"))
-                throw error(node, "Invalid extension ID " + name);
-            var block = node.attributes().containsKey("block")
-                ? resource(node, "block")
-                : id.withSuffix("_" + name);
-            if (!block.getNamespace().equals(id.getNamespace()))
-                throw error(node,
-                    "Extension blocks must use the machine namespace");
-            var coords = required(node, "offset").trim().split("\\s+");
-            if (coords.length != 3)
-                throw error(node, "Expected three integer offsets");
-            requireChoiceIfPresent(node, "interaction", "controller", "none");
-            requireChoiceIfPresent(node, "break", "controller", "extension");
-            requireChoiceIfPresent(node, "pick-block", "controller", "none");
-            requireChoiceIfPresent(node, "sound", "stone", "metal", "wood",
-                "glass", "wool");
-            try {
-                var a = node.attributes();
-                result.add(new MachineExtension(name, block,
-                    new net.minecraft.core.BlockPos(Integer.parseInt(coords[0]),
-                        Integer.parseInt(coords[1]),
-                        Integer.parseInt(coords[2])),
-                    bool(node, "rotate", true), bool(node, "collision", true),
-                    !"none".equals(a.get("interaction")),
-                    !"extension".equals(a.get("break")),
-                    !"none".equals(a.get("pick-block")),
-                    bool(node, "required-for-placement", true),
-                    bool(node, "required-for-processing", false),
-                    bool(node, "auto-repair", true),
-                    a.containsKey("hardness") ? hardness(node) : hardness,
-                    a.getOrDefault("sound", "stone"), appearance(node,
-                        block.withPrefix("mmdlib_extensions/"), ids),
-                    a.get("when")));
-            } catch (IllegalArgumentException ex) {
-                throw error(node, ex.getMessage());
+        for (var entry : section.children()) {
+            var group = entry.name().equals("group") ? entry : null;
+            boolean atomic = group != null && bool(group, "atomic", true);
+            if (group != null && (!required(group, "id").matches("[a-z0-9_.-]+")
+                || group.children().isEmpty()))
+                throw error(group,
+                    "Expected a named group with at least one extension");
+            for (var node : group == null ? List.of(entry) : group.children()) {
+                String name = required(node, "id");
+                if (!name.matches("[a-z0-9_.-]+"))
+                    throw error(node, "Invalid extension ID " + name);
+                var block = node.attributes().containsKey("block")
+                    ? resource(node, "block")
+                    : id.withSuffix("_" + name);
+                if (!block.getNamespace().equals(id.getNamespace()))
+                    throw error(node,
+                        "Extension blocks must use the machine namespace");
+                var coords = required(node, "offset").trim().split("\\s+");
+                if (coords.length != 3)
+                    throw error(node, "Expected three integer offsets");
+                requireChoiceIfPresent(node, "interaction", "controller",
+                    "none");
+                requireChoiceIfPresent(node, "break", "controller",
+                    "extension");
+                requireChoiceIfPresent(node, "pick-block", "controller",
+                    "none");
+                requireChoiceIfPresent(node, "sound", "stone", "metal", "wood",
+                    "glass", "wool");
+                try {
+                    var a = node.attributes();
+                    String when = a.get("when");
+                    if (group != null) {
+                        var parent = group.attributes().get("when");
+                        if (atomic && when != null)
+                            throw error(node,
+                                "Place the shared when condition on the atomic group");
+                        if (parent != null)
+                            when = when == null
+                                ? parent
+                                : "(" + parent + ") && (" + when + ")";
+                    }
+                    result.add(new MachineExtension(name, block,
+                        new net.minecraft.core.BlockPos(
+                            Integer.parseInt(coords[0]),
+                            Integer.parseInt(coords[1]),
+                            Integer.parseInt(coords[2])),
+                        bool(node, "rotate", true),
+                        bool(node, "collision", true),
+                        !"none".equals(a.get("interaction")),
+                        !"extension".equals(a.get("break")),
+                        !"none".equals(a.get("pick-block")),
+                        bool(node, "required-for-placement",
+                            group == null
+                                || bool(group, "required-for-placement", true)),
+                        bool(node, "required-for-processing",
+                            group != null && bool(group,
+                                "required-for-processing", false)),
+                        bool(node, "auto-repair",
+                            group == null || bool(group, "auto-repair", true)),
+                        a.containsKey("hardness") ? hardness(node) : hardness,
+                        a.getOrDefault("sound", "stone"), appearance(node,
+                            block.withPrefix("mmdlib_extensions/"), ids),
+                        when, atomic ? required(group, "id") : null));
+                } catch (IllegalArgumentException ex) {
+                    throw error(node, ex.getMessage());
+                }
             }
         }
         return List.copyOf(result);

@@ -12,7 +12,7 @@ public record MachineExtension(String id, ResourceLocation block,
     boolean breakController, boolean pickController,
     boolean requiredForPlacement, boolean requiredForProcessing,
     boolean autoRepair, float hardness, String sound,
-    MachineAppearance appearance, String when) {
+    MachineAppearance appearance, String when, String atomicGroup) {
     public MachineExtension(String id, ResourceLocation block, BlockPos offset,
         boolean rotate, boolean collision, boolean interaction,
         boolean breakController, boolean pickController,
@@ -21,7 +21,7 @@ public record MachineExtension(String id, ResourceLocation block,
         MachineAppearance appearance) {
         this(id, block, offset, rotate, collision, interaction, breakController,
             pickController, requiredForPlacement, requiredForProcessing,
-            autoRepair, hardness, sound, appearance, null);
+            autoRepair, hardness, sound, appearance, null, null);
     }
 
     /**
