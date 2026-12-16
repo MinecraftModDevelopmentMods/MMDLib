@@ -15,7 +15,9 @@ import zone.moddev.mc.lib.gui.runtime.network.NetworkRegistry;
  * Dedicated menu-bound protocol for the opt-in drawer and item-provided editor.
  */
 public final class AutomationNetwork {
-    public static final String VERSION = "18";
+    // Held add-on menus now send an opening stack snapshot instead of an editor
+    // ID.
+    public static final String VERSION = "19";
 
     private AutomationNetwork() {
     }

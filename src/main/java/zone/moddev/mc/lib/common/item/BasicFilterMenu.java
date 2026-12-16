@@ -38,12 +38,11 @@ public final class BasicFilterMenu extends AbstractContainerMenu {
             var provider = AddonCapabilities.configuration(snapshot);
             if (provider == null)
                 throw new IllegalArgumentException("No held editor");
-            return create(provider, snapshot);
+            return create(provider.editorType(snapshot),
+                provider.controls(snapshot));
         }
 
-        static Layout create(ConfigurableAddon provider, ItemStack snapshot) {
-            var editor = provider.editorType(snapshot);
-            var controls = provider.controls(snapshot);
+        static Layout create(ResourceLocation editor, FilterControl controls) {
             var actions = new ArrayList<Action>();
             for (var control : FilterControl.flatten(controls)) {
                 if (control instanceof FilterControl.Samples samples) {
