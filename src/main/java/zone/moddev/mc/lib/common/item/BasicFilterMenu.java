@@ -20,16 +20,54 @@ import zone.moddev.mc.lib.api.automation.AddonCapabilities;
 import zone.moddev.mc.lib.api.automation.ConfigurableAddon;
 import zone.moddev.mc.lib.api.automation.FilterControl;
 import zone.moddev.mc.lib.gui.layout.FilterPanelLayout;
-import zone.moddev.mc.lib.gui.load.AddonEditors;
 
 public final class BasicFilterMenu extends AbstractContainerMenu {
     public static final int WIDTH = 158;
     public final ResourceLocation editor;
     public final FilterControl controls;
     public final int contentHeight;
-    private record Action(String id, int index, String value) {
+    record Action(String id, int index, String value) {
     }
-    private final List<Action> actions = new ArrayList<>();
+    private final List<Action> actions;
+    private boolean layoutChanged;
+    private final FilterPanelLayout panel;
+
+    record Layout(ResourceLocation editor, FilterControl controls,
+        FilterPanelLayout panel, List<Action> actions) {
+        static Layout resolve(ItemStack snapshot) {
+            var provider = AddonCapabilities.configuration(snapshot);
+            if (provider == null)
+                throw new IllegalArgumentException("No held editor");
+            return create(provider, snapshot);
+        }
+
+        static Layout create(ConfigurableAddon provider, ItemStack snapshot) {
+            var editor = provider.editorType(snapshot);
+            var controls = provider.controls(snapshot);
+            var actions = new ArrayList<Action>();
+            for (var control : FilterControl.flatten(controls)) {
+                if (control instanceof FilterControl.Samples samples) {
+                    for (int index = 0; index < samples.count(); index++) {
+                        actions.add(new Action(control.id(), index, "sample"));
+                        actions.add(new Action(control.id(), index, "clear"));
+                    }
+                } else if (control instanceof FilterControl.DyePalette) {
+                    for (int index = 0; index < 16; index++)
+                        actions.add(new Action(control.id(), index, ""));
+                } else if (control instanceof FilterControl.Toggle)
+                    actions.add(new Action(control.id(), 0, ""));
+                else if (!(control instanceof FilterControl.Box))
+                    throw new IllegalArgumentException(
+                        "Unsupported held control " + control.id());
+            }
+            if (actions.size() > 128)
+                throw new IllegalArgumentException(
+                    "Too many held editor actions for " + editor);
+
+            return new Layout(editor, controls,
+                FilterPanelLayout.of(controls, WIDTH), List.copyOf(actions));
+        }
+    }
     private final SimpleContainer display = new SimpleContainer(1);
     private ItemStack held;
     private final int locked;
@@ -39,49 +77,44 @@ public final class BasicFilterMenu extends AbstractContainerMenu {
         int locked = hand == InteractionHand.MAIN_HAND
             ? player.getInventory().selected
             : 40;
-        var provider = AddonCapabilities.configuration(held);
-        if (provider == null)
+        var snapshot = held.copy();
+        Layout layout;
+        try {
+            layout = Layout.resolve(snapshot);
+        } catch (IllegalArgumentException ex) {
+            zone.moddev.mc.lib.MMDLib.LOGGER.warn(
+                "Cannot open held editor for {}: {}", held.getItem(),
+                ex.getMessage());
             return;
-        var editor = provider.editorType(held);
-        player.openMenu(
-            new SimpleMenuProvider(
-                (id, inventory, viewer) -> new BasicFilterMenu(id, inventory,
-                    locked, held, editor),
-                held.getHoverName()),
-            buf -> buf.writeInt(locked).writeResourceLocation(editor));
+        }
+        player
+            .openMenu(
+                new SimpleMenuProvider(
+                    (id, inventory, viewer) -> new BasicFilterMenu(id,
+                        inventory, locked, held, layout),
+                    held.getHoverName()),
+                buf -> {
+                    buf.writeInt(locked);
+                    ItemStack.STREAM_CODEC.encode(buf, snapshot);
+                });
     }
 
     public static BasicFilterMenu client(int id, Inventory inventory,
         RegistryFriendlyByteBuf data) {
         return new BasicFilterMenu(id, inventory, data.readInt(), null,
-            data.readResourceLocation());
+            Layout.resolve(ItemStack.STREAM_CODEC.decode(data)));
     }
 
     private BasicFilterMenu(int id, Inventory inventory, int locked,
-        ItemStack held, ResourceLocation editor) {
+        ItemStack held, Layout layout) {
         super(zone.moddev.mc.lib.gui.runtime.ScreenRuntime.BASIC_ADDON.get(),
             id);
         this.held = held;
-        this.editor = editor;
-        controls = AddonEditors.require(editor).root();
-        contentHeight = FilterPanelLayout.of(controls, WIDTH).height();
-        // Both sides derive the same bounded button table. No arbitrary NBT or
-        // sample IDs travel from the client.
-        for (var control : FilterControl.flatten(controls)) {
-            if (control instanceof FilterControl.Samples samples) {
-                for (int index = 0; index < samples.count(); index++) {
-                    actions.add(new Action(control.id(), index, "sample"));
-                    actions.add(new Action(control.id(), index, "clear"));
-                }
-            } else if (control instanceof FilterControl.DyePalette) {
-                for (int index = 0; index < 16; index++)
-                    actions.add(new Action(control.id(), index, ""));
-            } else if (control instanceof FilterControl.Toggle)
-                actions.add(new Action(control.id(), 0, ""));
-        }
-        if (actions.size() > 128)
-            throw new IllegalArgumentException(
-                "Too many held editor actions for " + editor);
+        this.editor = layout.editor();
+        controls = layout.controls();
+        panel = layout.panel();
+        contentHeight = panel.height();
+        actions = layout.actions();
         this.locked = locked;
         // Only a synchronized preview. The actual add-on stays in its original
         // slot.
@@ -116,8 +149,9 @@ public final class BasicFilterMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return !player.isSpectator() && (held == null || !held.isEmpty()
-            && player.getInventory().getItem(locked) == held);
+        return !layoutChanged && !player.isSpectator()
+            && (held == null || !held.isEmpty()
+                && player.getInventory().getItem(locked) == held);
     }
 
     @Override
@@ -131,10 +165,17 @@ public final class BasicFilterMenu extends AbstractContainerMenu {
             return false;
         var candidate = ConfigurableAddon.editedCopy(provider, held, edit.id(),
             edit.index(), edit.value(), getCarried(), player.registryAccess());
-        var next = AddonCapabilities.configuration(candidate);
-        if (next == null || !editor.equals(next.editorType(candidate))
-            || !stillValid(player))
+        if (candidate.isEmpty() || !stillValid(player))
             return false;
+        // Never reinterpret queued button indexes against a different layout.
+        try {
+            var next = Layout.resolve(candidate.copy());
+            layoutChanged = !editor.equals(next.editor())
+                || !actions.equals(next.actions())
+                || !panel.equals(next.panel());
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
         player.getInventory().setItem(locked, candidate);
         held = candidate;
         player.getInventory().setChanged();

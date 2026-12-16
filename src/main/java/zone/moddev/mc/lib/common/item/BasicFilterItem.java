@@ -25,7 +25,6 @@ import zone.moddev.mc.lib.api.automation.AddonCapabilities;
 import zone.moddev.mc.lib.api.automation.FilterControl;
 import zone.moddev.mc.lib.api.automation.InventoryFilter;
 import zone.moddev.mc.lib.api.automation.ResourceType;
-import zone.moddev.mc.lib.gui.load.AddonEditors;
 
 public class BasicFilterItem extends Item implements InventoryFilter {
     static final String DENY = "deny", SAMPLES = "samples";
@@ -52,25 +51,30 @@ public class BasicFilterItem extends Item implements InventoryFilter {
 
     @Override
     public ResourceType<?> resource(ItemStack stack) {
-        return samples().resource();
+        return samples(stack).resource();
     }
     @Override
     public ResourceLocation editorType(ItemStack stack) {
         return BuiltInRegistries.ITEM.getKey(this);
     }
-    public FilterControl.Samples samples() {
-        return AddonEditors.require(BuiltInRegistries.ITEM.getKey(this))
-            .control(SAMPLES, FilterControl.Samples.class);
+    public FilterControl.Samples samples(ItemStack stack) {
+        return FilterControl.flatten(controls(stack)).stream()
+            .filter(c -> SAMPLES.equals(c.id())
+                && c instanceof FilterControl.Samples)
+            .map(FilterControl.Samples.class::cast).findFirst()
+            .orElseThrow(() -> new IllegalArgumentException(
+                "Missing samples in " + editorType(stack)));
     }
 
     @Override
     public boolean matches(ItemStack filter, Object value,
         HolderLookup.Provider registries) {
+        var samples = samples(filter);
         String id;
-        if (samples().resource() == ResourceType.ITEMS
+        if (samples.resource() == ResourceType.ITEMS
             && value instanceof ItemStack item && !item.isEmpty())
             id = BuiltInRegistries.ITEM.getKey(item.getItem()).toString();
-        else if (samples().resource() == ResourceType.FLUIDS
+        else if (samples.resource() == ResourceType.FLUIDS
             && value instanceof FluidStack fluid && !fluid.isEmpty())
             id = BuiltInRegistries.FLUID.getKey(fluid.getFluid()).toString();
         else
@@ -79,7 +83,7 @@ public class BasicFilterItem extends Item implements InventoryFilter {
         var config = configuration(filter);
         var entries = config.getList(SAMPLES, Tag.TAG_STRING);
         boolean deny = config.getBoolean(DENY);
-        for (int i = 0; i < Math.min(entries.size(), samples().count()); i++)
+        for (int i = 0; i < Math.min(entries.size(), samples.count()); i++)
             if (id.equals(entries.getString(i)))
                 return !deny;
         return deny;
@@ -94,13 +98,14 @@ public class BasicFilterItem extends Item implements InventoryFilter {
     public Component ruleLine(ItemStack stack) {
         var config = configuration(stack);
         var entries = config.getList(SAMPLES, Tag.TAG_STRING);
+        var samples = samples(stack);
         var names = Component.empty();
-        for (int i = 0; i < Math.min(entries.size(), samples().count()); i++) {
+        for (int i = 0; i < Math.min(entries.size(), samples.count()); i++) {
             var id = ResourceLocation.tryParse(entries.getString(i));
             if (id == null)
                 continue;
             Component name;
-            if (samples().resource() == ResourceType.FLUIDS) {
+            if (samples.resource() == ResourceType.FLUIDS) {
                 var fluid = new FluidStack(BuiltInRegistries.FLUID.get(id), 1);
                 if (fluid.isEmpty())
                     continue;

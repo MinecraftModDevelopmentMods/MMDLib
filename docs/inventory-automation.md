@@ -269,8 +269,11 @@ Keep `samples` and `deny` in its editor. The sample control specifies both the
 resource and the number of entries used for matching. Java still provides
 the predicate, storage, capabilities and any additional behaviour.
 The held menu supports up to 128 button actions, counting two per sample,
-one per toggle and sixteen per palette. For dynamic layouts or other controls,
-override `controls(stack)` in Java as below.
+one per toggle and sixteen per palette. Both sides resolve `controls(stack)`
+from the same opening stack snapshot, so Java providers can build these controls
+without XML. The server declines unsupported controls or larger tables before
+opening the menu. If an edit changes the layout, reopen the menu to use the new
+layout. Other control types can be used in installed editors.
 
 ## Item-provided filter panels
 
