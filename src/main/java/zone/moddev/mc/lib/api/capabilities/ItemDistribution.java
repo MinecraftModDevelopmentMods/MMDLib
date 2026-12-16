@@ -1,6 +1,7 @@
 package zone.moddev.mc.lib.api.capabilities;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
@@ -55,7 +56,10 @@ public final class ItemDistribution {
             .anyMatch(b -> b.storage.revision() != b.revision))
             return false;
         committed = true;
-        buffers.forEach(Buffer::commit);
+        buffers.forEach(Buffer::apply);
+        for (var buffer : buffers)
+            if (!buffer.touched.isEmpty())
+                buffer.storage.publishChange();
         return true;
     }
 
@@ -63,6 +67,7 @@ public final class ItemDistribution {
     private static final class Buffer {
         private final ItemStorage storage;
         private final long revision;
+        private final BitSet touched = new BitSet();
         private final List<ItemStack> contents = new ArrayList<>();
 
         Buffer(ItemStorage storage) {
@@ -94,17 +99,16 @@ public final class ItemDistribution {
                         contents.set(slot, remaining.copyWithCount(moved));
                     else
                         held.grow(moved);
+                    touched.set(slot);
                     remaining.shrink(moved);
                 }
             }
         }
 
-        void commit() {
-            for (int slot = 0; slot < contents.size(); slot++) {
-                var next = contents.get(slot);
-                if (!ItemStack.matches(storage.getStackInSlot(slot), next))
-                    storage.setStackInSlot(slot, next);
-            }
+        void apply() {
+            for (int slot = touched.nextSetBit(0); slot >= 0; slot = touched
+                .nextSetBit(slot + 1))
+                storage.applyDistribution(slot, contents.get(slot));
         }
     }
 }

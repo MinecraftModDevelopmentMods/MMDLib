@@ -238,6 +238,18 @@ public class ItemStorage extends PlannedItemHandler implements ItemStore {
      */
     public void markChanged() {
         revision++;
+        publishChange();
+    }
+
+    // ItemDistribution has already checked capacity, reservations and the store
+    // revision.
+    // Advance all destination revisions before any observer can run.
+    void applyDistribution(int slot, ItemStack stack) {
+        stacks.set(checked(slot), stack);
+        revision++;
+    }
+
+    void publishChange() {
         changes.changed();
         onChange.run();
     }

@@ -23,6 +23,8 @@ import zone.moddev.mc.companion.CompanionMod;
 import zone.moddev.mc.companion.ProcessorEntity;
 import zone.moddev.mc.lib.api.automation.AddonCapabilities;
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
+import zone.moddev.mc.lib.api.capabilities.ItemDistribution;
+import zone.moddev.mc.lib.api.capabilities.ItemStorage;
 import zone.moddev.mc.lib.gui.runtime.AutomationNetwork;
 import zone.moddev.mc.lib.gui.runtime.MachineMenu;
 import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
@@ -30,6 +32,30 @@ import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
 @GameTestHolder(CompanionMod.ID)
 @PrefixGameTestTemplate(false)
 public final class AutomationRoleTests {
+    @GameTest(template = "empty")
+    public static void distributionPublishesAfterEveryDestinationIsReady(
+        GameTestHelper h) {
+        var first = new ItemStorage(2);
+        var second = new ItemStorage(1);
+        first.onChange(() -> {
+            first.onChange(() -> {
+            });
+            h.assertTrue(second.getStackInSlot(0).is(Items.COAL),
+                "Listener sees the complete batch");
+            first.setStackInSlot(1, new ItemStack(Items.DIAMOND));
+        });
+        var plan = ItemDistribution.plan(
+            java.util.List.of(new ItemStack(Items.STONE),
+                new ItemStack(Items.COAL)),
+            ItemDistribution.Destination.input(first, s -> s.is(Items.STONE)),
+            ItemDistribution.Destination.output(second)).orElseThrow();
+        h.assertTrue(
+            plan.commit() && !plan.commit()
+                && first.getStackInSlot(1).is(Items.DIAMOND),
+            "No later slot write overwrites a listener change");
+        h.succeed();
+    }
+
     private static ProcessorEntity place(GameTestHelper h) {
         var pos = h.absolutePos(new BlockPos(2, 2, 2));
         h.getLevel().setBlock(pos,
