@@ -8,6 +8,8 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -16,7 +18,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
+import zone.moddev.mc.lib.common.item.BasicTransferModules;
+import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 import zone.moddev.mc.lib.machine.neoforge.MachinePorts;
+import zone.moddev.mc.lib.machine.neoforge.WrenchActions;
 
 @GameTestHolder("mmdlib_companion")
 @PrefixGameTestTemplate(false)
@@ -27,6 +32,56 @@ public final class AutomationPortTests {
             .get(ResourceLocation.parse("mmdlib_companion:test/access_points"));
         h.getLevel().setBlockAndUpdate(pos, block.defaultBlockState());
         return pos;
+    }
+
+    @GameTest(template = "empty")
+    public static void portSettingsSurvivePackagingAndPullFromExtension(
+        GameTestHelper h) {
+        var pos = place(h);
+        var level = h.getLevel();
+        var access = MachinePorts.at(level, pos.above());
+        var host = access.owner();
+        var group = access.groups().getFirst();
+        var inventory = access.inventory();
+        var slot = AutomationInventory.addonSlot(inventory.index(group.id()),
+            0);
+        var puller = new ItemStack(BuiltInRegistries.ITEM
+            .get(BasicTransferModules.ITEM_PULLER.type()));
+        h.assertTrue(
+            inventory.slots().insertItem(slot, puller, false).isEmpty(),
+            "Install on hopper");
+        group.sides().set(RelativeFace.LEFT, IoMode.DISABLED);
+        var settings = WrenchActions.copy(host);
+        var saved = host.saveWithoutMetadata(level.registryAccess());
+        var preview = (DefinedMachineEntity) host.getType().create(pos,
+            host.getBlockState());
+        preview.loadWithComponents(saved, level.registryAccess());
+        var restored = preview.resources.automation();
+        h.assertTrue(
+            restored.slots().getStackInSlot(slot).is(puller.getItem())
+                && restored.group(restored.index(group.id())).sides()
+                    .get(RelativeFace.LEFT) == IoMode.DISABLED,
+            "Package restores the extension's module and settings");
+        preview.setRemoved();
+        inventory.slots().extractItem(slot, 1, false);
+        group.sides().set(RelativeFace.LEFT, IoMode.INPUT);
+        h.assertTrue(
+            WrenchActions.paste(host, settings)
+                && group.sides().get(RelativeFace.LEFT) == IoMode.DISABLED
+                && inventory.slots().getStackInSlot(slot).isEmpty(),
+            "Wrench restores only settings");
+        inventory.slots().insertItem(slot, puller.copy(), false);
+        var source = pos.above(2);
+        level.setBlockAndUpdate(source, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity) level.getBlockEntity(source);
+        chest.setItem(0, new ItemStack(Items.DIAMOND));
+        h.runAfterDelay(22, () -> {
+            h.assertTrue(
+                chest.getItem(0).isEmpty() && host.items.inventory("cargo")
+                    .getStackInSlot(0).is(Items.DIAMOND),
+                "Puller targets the chest above the extension");
+            h.succeed();
+        });
     }
 
     @GameTest(template = "empty")

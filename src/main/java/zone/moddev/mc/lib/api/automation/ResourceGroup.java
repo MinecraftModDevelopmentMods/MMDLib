@@ -130,7 +130,11 @@ public final class ResourceGroup<T> {
     }
 
     public String definitionKey() {
-        return definitionKey;
+        return source == null
+            ? definitionKey
+            : definitionKey + "/"
+                + Integer.toHexString(Objects.hash(endpoint, source,
+                    sides.disabledFaceMask(), sides.configurable(), addons));
     }
 
     public Component name() {
@@ -196,6 +200,12 @@ public final class ResourceGroup<T> {
     public boolean supports(IoMode mode) {
         return (!mode.canInsert() || supported.canInsert())
             && (!mode.canExtract() || supported.canExtract());
+    }
+
+    public boolean supports(RelativeFace face, IoMode mode) {
+        return supports(mode)
+            && (sides.configurable() && sides.faceAvailable(face)
+                || sides.get(face) == mode);
     }
 
     public IoMode next(IoMode current, boolean reverse) {

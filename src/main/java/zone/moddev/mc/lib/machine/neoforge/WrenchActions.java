@@ -10,6 +10,7 @@ import net.minecraft.world.level.block.Rotation;
 
 import net.neoforged.neoforge.common.CommonHooks;
 
+import zone.moddev.mc.lib.api.automation.AutomationInventory;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
 
@@ -19,6 +20,12 @@ import zone.moddev.mc.lib.api.capabilities.RelativeFace;
  */
 public final class WrenchActions {
     private WrenchActions() {
+    }
+    private static AutomationInventory automation(BaseMachine machine) {
+        if (machine instanceof DefinedMachineEntity defined
+            && defined.definition.behavior().automation().declared())
+            return defined.resources.automation();
+        return machine.screenAutomation();
     }
     public static boolean pickup(BaseMachine machine, ServerPlayer player,
         ItemStack tool) {
@@ -85,7 +92,7 @@ public final class WrenchActions {
      * installed modules.
      */
     public static CompoundTag copy(BaseMachine machine) {
-        var inventory = machine.screenAutomation();
+        var inventory = automation(machine);
         var redstone = machine.screenRedstone();
         if (inventory == null && redstone == null)
             return null;
@@ -111,7 +118,7 @@ public final class WrenchActions {
             || !type(machine).equals(tag.getString("block"))
             || !tag.contains("groups", Tag.TAG_COMPOUND))
             return false;
-        var inventory = machine.screenAutomation();
+        var inventory = automation(machine);
         var redstone = machine.screenRedstone();
         var groups = tag.getCompound("groups");
         if (groups.size() != (inventory == null ? 0 : inventory.groups().size())
@@ -123,10 +130,12 @@ public final class WrenchActions {
                 var sides = groups.getIntArray(group.definitionKey());
                 if (sides.length != 6)
                     return false;
-                for (int index : sides)
+                for (var face : RelativeFace.values()) {
+                    int index = sides[face.ordinal()];
                     if (index < 0 || index >= modes.length
-                        || !group.supports(modes[index]))
+                        || !group.supports(face, modes[index]))
                         return false;
+                }
             }
         if (inventory != null)
             for (var group : inventory.groups()) {
