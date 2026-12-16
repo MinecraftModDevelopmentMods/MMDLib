@@ -165,6 +165,13 @@ public final class MachinePorts {
             source.type(), mode, source.members(), source.highlights(),
             new SideConfig(mode).constrain(unavailable, port.configurable()))
             .endpoint(port.endpoint(), source.id()).addons(port.addons());
+        group
+            .location(
+                () -> extension == null
+                    ? host.getBlockPos()
+                    : host.getBlockPos()
+                        .offset(extension.offset(host.facing())),
+                () -> active(port));
         if (!source.inventory().isEmpty())
             group.inventory(source.inventory());
         return group.bind(

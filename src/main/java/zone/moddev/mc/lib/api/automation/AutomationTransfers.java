@@ -293,6 +293,8 @@ public final class AutomationTransfers {
             int index = (start + n) % total, g = index / COLUMNS,
                 c = index % COLUMNS;
             var group = inventory.group(g);
+            if (!group.available())
+                continue;
             var stack = inventory.addon(g, c);
             var addon = stack.getCapability(AddonCapabilities.ADDON);
             var state = inventory.existingTransferState(group.id(), c);
@@ -343,7 +345,8 @@ public final class AutomationTransfers {
                     continue;
                 Object remote = pending && input
                     ? null
-                    : inventory.neighbour(transport.capability(), direction);
+                    : inventory.neighbour(transport.capability(), direction,
+                        group.origin(inventory.owner().getBlockPos()));
                 if (!(pending && input) && remote == null)
                     continue;
                 if (!pending) {

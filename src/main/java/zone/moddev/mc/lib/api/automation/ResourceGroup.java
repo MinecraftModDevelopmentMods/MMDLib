@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 
@@ -28,6 +29,25 @@ public final class ResourceGroup<T> {
     private final String definitionKey;
     private String inventory = "";
     private String endpoint = "";
+    private Supplier<BlockPos> origin;
+    private java.util.function.BooleanSupplier available = () -> true;
+
+    public ResourceGroup<T> location(Supplier<BlockPos> origin,
+        java.util.function.BooleanSupplier available) {
+        if (port != null)
+            throw new IllegalStateException("Already bound");
+        this.origin = Objects.requireNonNull(origin);
+        this.available = Objects.requireNonNull(available);
+        return this;
+    }
+
+    public BlockPos origin(BlockPos controller) {
+        return origin == null ? controller : origin.get();
+    }
+
+    public boolean available() {
+        return available.getAsBoolean();
+    }
     private String source;
     private boolean addons = true;
 
@@ -167,6 +187,8 @@ public final class ResourceGroup<T> {
      * machine rotation.
      */
     public IoMode mode(Direction side) {
+        if (!available())
+            return IoMode.DISABLED;
         return intersect(supported,
             side == null ? IoMode.BOTH : sides.mode(facing.get(), side));
     }

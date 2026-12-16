@@ -64,6 +64,21 @@ class MachineExtensionTest {
         </extension>
         """;
     @Test
+    void portFixtureResolvesAllThreeResourceTypes() throws Exception {
+        Files.createDirectories(directory.resolve("machine"));
+        Files.copy(Path.of(
+            "src/companionTest/resources/mmdlib/machine/test/access_points.xml"),
+            directory.resolve("machine/access_points.xml"));
+        var machine = MachineDefinitions
+            .load(List.of(
+                new SourceRoot("mmdlib", Path.of("src/main/resources/mmdlib"),
+                    getClass().getClassLoader()),
+                new SourceRoot("test", directory, getClass().getClassLoader())))
+            .get(ResourceLocation.parse("test:access_points"));
+        assertEquals(6, machine.behavior().automation().ports().size());
+    }
+
+    @Test
     void portsResolveGroupsAndRelativeFaces() throws Exception {
         String port = "<port group='exhibit' sides='top left' mode='input' when='$extensions.top.present'/>";
         String xml = TOP.replace("</extension>",

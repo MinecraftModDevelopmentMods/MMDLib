@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -51,7 +52,9 @@ public final class AutomationInventory {
     private final BitSet dirtyGroups = new BitSet();
     private long viewRevision, refund;
     private ServerLevel cacheLevel;
-    private final Map<BlockCapability<?, Direction>, EnumMap<Direction, BlockCapabilityCache<?, Direction>>> neighbours = new IdentityHashMap<>();
+    private record Neighbor(BlockPos pos, Direction side) {
+    }
+    private final Map<BlockCapability<?, Direction>, Map<Neighbor, BlockCapabilityCache<?, Direction>>> neighbours = new IdentityHashMap<>();
     private final long[] generation;
     private final long[] revision;
     private final List<ItemStack> recovery = new ArrayList<>();
@@ -94,8 +97,8 @@ public final class AutomationInventory {
             group.sides().onChange(() -> {
                 viewChanged();
                 if (owner.getLevel() != null)
-                    owner.getLevel()
-                        .invalidateCapabilities(owner.getBlockPos());
+                    owner.getLevel().invalidateCapabilities(
+                        group.origin(owner.getBlockPos()));
             });
         }
         var inventories = new LinkedHashMap<String, ItemStorage>();
@@ -228,9 +231,14 @@ public final class AutomationInventory {
      * Per-owner caches follow neighbour removal, capability invalidation and
      * chunk reloads.
      */
-    @SuppressWarnings("unchecked")
     public <T> T neighbour(BlockCapability<T, Direction> capability,
         Direction side) {
+        return neighbour(capability, side, owner.getBlockPos());
+    }
+
+    @SuppressWarnings("unchecked")
+    public <T> T neighbour(BlockCapability<T, Direction> capability,
+        Direction side, BlockPos origin) {
         if (!(owner.getLevel() instanceof ServerLevel level)
             || owner.isRemoved())
             return null;
@@ -238,13 +246,20 @@ public final class AutomationInventory {
             neighbours.clear();
             cacheLevel = level;
         }
+        var target = origin.relative(side);
+        if (!level.hasChunkAt(target) || target.equals(owner.getBlockPos()))
+            return null;
+        for (var group : groups)
+            if (!group.endpoint().isEmpty()
+                && group.origin(owner.getBlockPos()).equals(target)
+                && group.available())
+                return null;
         var bySide = neighbours.computeIfAbsent(capability,
-            ignored -> new EnumMap<>(Direction.class));
+            ignored -> new java.util.HashMap<>());
         var cache = (BlockCapabilityCache<T, Direction>) bySide.computeIfAbsent(
-            side,
-            direction -> BlockCapabilityCache.create(capability, level,
-                owner.getBlockPos().relative(direction),
-                direction.getOpposite(),
+            new Neighbor(target.immutable(), side),
+            key -> BlockCapabilityCache.create(capability, level, key.pos(),
+                key.side().getOpposite(),
                 () -> !owner.isRemoved() && owner.getLevel() == level, () -> {
                 }));
         return cache.getCapability();
