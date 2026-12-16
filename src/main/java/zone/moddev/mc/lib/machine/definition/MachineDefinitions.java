@@ -225,6 +225,8 @@ public final class MachineDefinitions {
         if (parent.name().equals("machine") && Set
             .of("processor", "recipe-type", "feature").contains(node.name()))
             return node.name() + ":" + required(node, "id");
+        if (parent.name().equals("automation"))
+            return required(node, "group");
         if (parent.name().equals("feature"))
             return node.name();
         if (Set.of("machine", "storage", "recipe-type", "extension")
@@ -245,6 +247,8 @@ public final class MachineDefinitions {
     }
 
     private static Node merge(Node base, Node child) {
+        if (child.name().equals("automation") && child.children().isEmpty())
+            return child;
         if (Set.of("generator", "fill", "layout").contains(child.name()))
             return child;
         if (child.name().equals("feature")
@@ -307,6 +311,10 @@ public final class MachineDefinitions {
 
     private static final Map<String, Set<String>> ATTRIBUTES = Map.ofEntries(
         Map.entry("machine", Set.of("version", "abstract", "extends", "name")),
+        Map.entry("automation", Set.of()),
+        Map.entry("port",
+            Set.of("group", "sides", "mode", "configurable", "addons",
+                "unsided", "when")),
         Map.entry("extensions", Set.of()),
         Map.entry("extension",
             Set.of("id", "block", "offset", "when", "rotate", "collision",
@@ -370,9 +378,11 @@ public final class MachineDefinitions {
         Map.entry("machine",
             Set.of("block", "appearance", "storage", "groups", "recipe-type",
                 "processor", "redstone", "recovery", "screen", "shapes",
-                "visualizers", "upgrades", "feature", "layout", "extensions")),
+                "visualizers", "upgrades", "feature", "layout", "extensions",
+                "automation")),
         Map.entry("extensions", Set.of("extension", "group")),
-        Map.entry("extension", Set.of("appearance", "shapes")),
+        Map.entry("extension", Set.of("appearance", "shapes", "automation")),
+        Map.entry("automation", Set.of("port")),
         Map.entry("storage", Set.of("energy", "items", "fluids")),
         Map.entry("fluids", Set.of("tank", "tanks")),
         Map.entry("items", Set.of("slot", "slots")),
@@ -756,6 +766,46 @@ public final class MachineDefinitions {
 
         return new MachineAppearance(textures, baseModel, modelParts,
             faceTextures, shapes, display, itemDisplay, invisible);
+    }
+
+    private static AutomationPorts automationPorts(Node root) {
+        var ports = new ArrayList<AutomationPorts.Port>();
+        boolean explicit = readPorts(root, "", ports);
+        var extensions = optional(root, "extensions");
+        if (extensions != null)
+            for (var entry : extensions.children())
+                for (var node : entry.name().equals("group")
+                    ? entry.children()
+                    : List.of(entry))
+                    readPorts(node, required(node, "id"), ports);
+        return new AutomationPorts(explicit, ports);
+    }
+
+    private static boolean readPorts(Node parent, String endpoint,
+        List<AutomationPorts.Port> ports) {
+        var section = optional(parent, "automation");
+        if (section == null)
+            return false;
+        for (var node : section.children()) {
+            requireChoiceIfPresent(node, "mode", "input", "output", "both");
+            try {
+                var a = node.attributes();
+                ports.add(new AutomationPorts.Port(endpoint,
+                    required(node, "group"),
+                    AutomationPorts.faces(a.getOrDefault("sides", "all")),
+                    a.containsKey("mode")
+                        ? IoMode.valueOf(
+                            a.get("mode").toUpperCase(java.util.Locale.ROOT))
+                        : null,
+                    bool(node, "configurable", true),
+                    bool(node, "addons", true), bool(node, "unsided", false),
+                    a.getOrDefault("when", "true")));
+            } catch (IllegalArgumentException ex) {
+                throw error(node,
+                    "Invalid automation port: " + ex.getMessage());
+            }
+        }
+        return true;
     }
 
     private static List<MachineExtension> extensions(Node root,
@@ -1387,7 +1437,7 @@ public final class MachineDefinitions {
                         ? List.of()
                         : processorConfigs,
                 features.stream().map(FeaturePlan::definition).toList(),
-                extensions(root, id, hardness, ids));
+                extensions(root, id, hardness, ids), automationPorts(root));
         } catch (IllegalArgumentException ex) {
             throw error(block, ex.getMessage());
         }

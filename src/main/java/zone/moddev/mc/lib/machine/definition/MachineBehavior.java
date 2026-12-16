@@ -15,8 +15,25 @@ public record MachineBehavior(ProcessorDeclaration processor, int stackSize,
     String gearboxSlot, String capacitorSlot, List<String> rangeSlots,
     String legacyUpgradeStorage, MachineFacing facing, String comparatorSource,
     List<ProcessorConfiguration> processors,
-    List<MachineFeatureDefinition> features,
-    List<MachineExtension> extensions) {
+    List<MachineFeatureDefinition> features, List<MachineExtension> extensions,
+    AutomationPorts automation) {
+    public MachineBehavior(ProcessorDeclaration processor, int stackSize,
+        boolean noOcclusion, boolean immovable, boolean portable,
+        boolean drawers, List<Shape> shapes,
+        net.minecraft.resources.ResourceLocation secondaryAction,
+        EntityDisplay entityDisplay, ItemDisplay itemDisplay,
+        zone.moddev.mc.lib.machine.presentation.VisualizerStyle visualizers,
+        String gearboxSlot, String capacitorSlot, List<String> rangeSlots,
+        String legacyUpgradeStorage, MachineFacing facing,
+        String comparatorSource, List<ProcessorConfiguration> processors,
+        List<MachineFeatureDefinition> features,
+        List<MachineExtension> extensions) {
+        this(processor, stackSize, noOcclusion, immovable, portable, drawers,
+            shapes, secondaryAction, entityDisplay, itemDisplay, visualizers,
+            gearboxSlot, capacitorSlot, rangeSlots, legacyUpgradeStorage,
+            facing, comparatorSource, processors, features, extensions,
+            AutomationPorts.DEFAULT);
+    }
     public MachineBehavior(ProcessorDeclaration processor, int stackSize,
         boolean noOcclusion, boolean immovable, boolean portable,
         boolean drawers, List<Shape> shapes,
@@ -97,6 +114,7 @@ public record MachineBehavior(ProcessorDeclaration processor, int stackSize,
         processors = List.copyOf(processors);
         features = List.copyOf(features);
         extensions = List.copyOf(extensions);
+        java.util.Objects.requireNonNull(automation);
         var extensionIds = new java.util.HashSet<String>();
         for (var extension : extensions)
             if (!extensionIds.add(extension.id()))
