@@ -8,6 +8,7 @@ import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
@@ -43,6 +44,12 @@ public final class ResourceGroup<T> {
 
     public BlockPos origin(BlockPos controller) {
         return origin == null ? controller : origin.get();
+    }
+
+    void bindOwner(BlockEntity owner) {
+        var policy = available;
+        available = () -> zone.moddev.mc.lib.api.capabilities.MachineCapabilities
+            .available(owner) && policy.getAsBoolean();
     }
 
     public boolean available() {

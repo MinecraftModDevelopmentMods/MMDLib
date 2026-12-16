@@ -94,6 +94,7 @@ public final class AutomationInventory {
                     } else if (!ambiguous.contains(key))
                         indexed.put(member, group);
                 }
+            group.bindOwner(owner);
             group.sides().onChange(() -> {
                 viewChanged();
                 if (owner.getLevel() != null)

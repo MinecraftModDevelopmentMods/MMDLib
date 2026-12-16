@@ -8,6 +8,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.DirectionalPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
@@ -16,6 +17,7 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -45,6 +47,41 @@ public final class ConditionalExtensionTests {
         var level = h.getLevel();
         machine.getBlockState().tick(level, machine.getBlockPos(),
             level.random);
+    }
+
+    @GameTest(template = "empty")
+    public static void legacyHandlersCannotDrainAPackage(GameTestHelper h) {
+        var level = h.getLevel();
+        var machine = PortingHooksTests.place(h, "battery_workshop");
+        var origin = machine.getBlockPos();
+        machine.items.inventory("left_output").setStackInSlot(0,
+            new ItemStack(Items.DIAMOND));
+        machine.energy.setStored(200);
+        var items = level.getCapability(Capabilities.ItemHandler.BLOCK, origin,
+            null);
+        var fluids = level.getCapability(Capabilities.FluidHandler.BLOCK,
+            origin, null);
+        var energy = level.getCapability(Capabilities.EnergyStorage.BLOCK,
+            origin, null);
+        var water = new FluidStack(Fluids.WATER, 100);
+        h.assertTrue(
+            items.extractItem(1, 1, true).is(Items.DIAMOND)
+                && energy.extractEnergy(100, true) == 100
+                && fluids.fill(water, FluidAction.SIMULATE) == 100,
+            "Views are live before pickup");
+        var player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.setPos(Vec3.atCenterOf(origin.west(2)));
+        var wrench = new ItemStack(MMDLib.MMD_WRENCH.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, wrench);
+        h.assertTrue(WrenchActions.pickup(machine, player, wrench),
+            "Package the workshop");
+        h.assertTrue(
+            items.extractItem(1, 1, false).isEmpty()
+                && energy.extractEnergy(100, false) == 0
+                && fluids.fill(water, FluidAction.EXECUTE) == 0,
+            "Retained handlers are inert");
+        h.succeed();
     }
 
     @GameTest(template = "empty")

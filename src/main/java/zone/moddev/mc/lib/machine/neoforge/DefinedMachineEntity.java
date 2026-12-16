@@ -20,6 +20,7 @@ import zone.moddev.mc.lib.api.capabilities.EnergyBuffer;
 import zone.moddev.mc.lib.api.capabilities.FluidStorage;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.ItemInventories;
+import zone.moddev.mc.lib.api.capabilities.MachineCapabilities;
 import zone.moddev.mc.lib.api.capabilities.SideConfig;
 import zone.moddev.mc.lib.api.redstone.RedstoneControl;
 import zone.moddev.mc.lib.common.types.SoundDefinition;
@@ -103,6 +104,8 @@ public class DefinedMachineEntity extends BaseMachine
     public net.neoforged.neoforge.energy.IEnergyStorage energyCapability(
         @org.jetbrains.annotations.Nullable net.minecraft.core.Direction side) {
         return energy == null ? null : energy.view(() -> {
+            if (!MachineCapabilities.available(this))
+                return IoMode.DISABLED;
             var configured = side == null
                 ? (energyProvider == null ? IoMode.INPUT : IoMode.BOTH)
                 : resources.automation().mode(ResourceType.ENERGY, 0, side);
