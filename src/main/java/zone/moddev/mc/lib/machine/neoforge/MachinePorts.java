@@ -1,0 +1,189 @@
+package zone.moddev.mc.lib.machine.neoforge;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+
+import zone.moddev.mc.lib.api.automation.AutomationInventory;
+import zone.moddev.mc.lib.api.automation.ResourceGroup;
+import zone.moddev.mc.lib.api.automation.ResourceType;
+import zone.moddev.mc.lib.api.capabilities.IoMode;
+import zone.moddev.mc.lib.api.capabilities.RelativeFace;
+import zone.moddev.mc.lib.api.capabilities.SideConfig;
+import zone.moddev.mc.lib.machine.definition.AutomationPorts.Port;
+import zone.moddev.mc.lib.machine.definition.MachineDefinition;
+import zone.moddev.mc.lib.machine.definition.MachineExtension;
+
+/** Maps a physical access point to the owning controller's named resources. */
+public final class MachinePorts {
+    private final DefinedMachineEntity host;
+    private final Map<String, Port> rules = new LinkedHashMap<>();
+    private final Map<String, MachineExtension> extensions = new LinkedHashMap<>();
+    private AutomationInventory inventory;
+
+    MachinePorts(DefinedMachineEntity host) {
+        this.host = host;
+    }
+
+    static void register(RegisterCapabilitiesEvent event,
+        MachineDefinition machine) {
+        var blocks = new ArrayList<Block>();
+        blocks.add(BuiltInRegistries.BLOCK.get(machine.id()));
+        for (var spec : machine.behavior().extensions())
+            if (machine.behavior().automation().ports().stream()
+                .anyMatch(p -> spec.id().equals(p.endpoint())))
+                blocks.add(BuiltInRegistries.BLOCK.get(spec.block()));
+        var targets = blocks.toArray(Block[]::new);
+        event
+            .registerBlock(
+                Capabilities.ItemHandler.BLOCK, (level, pos, state, entity,
+                    side) -> lookup(level, pos, side, ResourceType.ITEMS),
+                targets);
+        event.registerBlock(
+            Capabilities.FluidHandler.BLOCK, (level, pos, state, entity,
+                side) -> lookup(level, pos, side, ResourceType.FLUIDS),
+            targets);
+        event.registerBlock(
+            Capabilities.EnergyStorage.BLOCK, (level, pos, state, entity,
+                side) -> lookup(level, pos, side, ResourceType.ENERGY),
+            targets);
+    }
+
+    /**
+     * The inventory is shared. Only groups belonging to this endpoint may be
+     * used.
+     */
+    public record Access(DefinedMachineEntity owner, String endpoint) {
+        public AutomationInventory inventory() {
+            return owner.ports.inventory;
+        }
+        public List<ResourceGroup<?>> groups() {
+            return inventory().groups().stream()
+                .filter(g -> g.endpoint().equals(endpoint)).toList();
+        }
+    }
+
+    public static Access at(Level level, BlockPos pos) {
+        if (!level.hasChunkAt(pos))
+            return null;
+        var state = level.getBlockState(pos);
+        String endpoint = "";
+        if (state.getBlock() instanceof MachineExtensionBlock part) {
+            var base = part.owner(level, state, pos);
+            if (base == null)
+                return null;
+            endpoint = part.spec().id();
+            pos = base;
+        } else if (!(state.getBlock() instanceof DefinedMachineBlock))
+            return null;
+        if (!(level.getBlockEntity(pos) instanceof DefinedMachineEntity host)
+            || host.isRemoved() || host.ports.inventory == null)
+            return null;
+        return new Access(host, endpoint);
+    }
+
+    private static <T> T lookup(Level level, BlockPos pos, Direction side,
+        ResourceType<T> type) {
+        var access = at(level, pos);
+        if (access == null)
+            return null;
+        var ports = access.owner.ports;
+        for (var group : access.groups())
+            if (group.type() == type && ports.exposed(group, side))
+                return type.handlerType().cast(group.port(side));
+        return null;
+    }
+
+    private boolean exposed(ResourceGroup<?> group, Direction side) {
+        var rule = rules.get(group.id());
+        return (side != null || rule.unsided()) && active(rule)
+            && group.mode(side) != IoMode.DISABLED;
+    }
+
+    private boolean active(Port port) {
+        var level = host.getLevel();
+        return level != null && !host.isRemoved()
+            && level.hasChunkAt(host.getBlockPos())
+            && level.getBlockEntity(host.getBlockPos()) == host
+            && (port.endpoint().isEmpty()
+                || host.hasExtension(port.endpoint()));
+    }
+
+    AutomationInventory bind(List<ResourceGroup<?>> sources) {
+        var layout = host.definition.behavior().automation();
+        var groups = new ArrayList<ResourceGroup<?>>();
+        for (var ext : host.definition.behavior().extensions())
+            extensions.put(ext.id(), ext);
+        if (!layout.explicitController())
+            for (var source : sources)
+                groups.add(bind(source,
+                    new Port("", source.id(), Set.of(RelativeFace.values()),
+                        source.supported(), true, true, true, "true")));
+        for (var rule : layout.ports()) {
+            var source = sources.stream()
+                .filter(s -> s.id().equals(rule.group())).findFirst()
+                .orElseThrow();
+            groups.add(bind(source, rule));
+        }
+        return inventory = new AutomationInventory(host, groups);
+    }
+
+    private <T> ResourceGroup<T> bind(ResourceGroup<T> source, Port port) {
+        String id = source.id();
+        var extension = extensions.get(port.endpoint());
+        if (extension != null)
+            id = "port_" + java.util.UUID
+                .nameUUIDFromBytes((port.endpoint() + "/" + source.id())
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (rules.putIfAbsent(id, port) != null)
+            throw new IllegalArgumentException("Duplicate port " + id);
+        var mode = port.mode() == null ? source.supported() : port.mode();
+        var unavailable = java.util.EnumSet.allOf(RelativeFace.class);
+        unavailable.removeAll(port.sides());
+        var group = new ResourceGroup<>(id, source.name(), source.colour(),
+            source.type(), mode, source.members(), source.highlights(),
+            new SideConfig(mode).disabledFaces(unavailable))
+            .endpoint(port.endpoint(), source.id());
+        if (!source.inventory().isEmpty())
+            group.inventory(source.inventory());
+        return group.bind(
+            () -> extension == null
+                ? host.facing()
+                : extension.facing(host.facing()),
+            side -> source.type().handlerType().cast(view(group, port, side)));
+    }
+
+    private Object view(ResourceGroup<?> group, Port port, Direction side) {
+        var members = group.members();
+        var mode = group.supported();
+        java.util.function.BooleanSupplier valid = () -> active(port)
+            && group.mode(side) != IoMode.DISABLED;
+        if (group.type() == ResourceType.ITEMS) {
+            var handler = host.items.inventory(group.inventory())
+                .view(i -> group.mode(side));
+            return PortViews.items(() -> valid.getAsBoolean() ? handler : null,
+                mode.canInsert(), mode.canExtract(), members, stack -> true);
+        }
+        if (group.type() == ResourceType.FLUIDS) {
+            var handler = host.fluids.view(
+                i -> group.contains(i) ? group.mode(side) : IoMode.DISABLED);
+            return PortViews.fluids(() -> valid.getAsBoolean() ? handler : null,
+                mode.canInsert(), mode.canExtract(), members);
+        }
+        var handler = host.energy.view(() -> ResourceGroup
+            .intersect(group.mode(side), host.energyLimit(side)));
+        return PortViews.energy(() -> valid.getAsBoolean() ? handler : null,
+            mode.canInsert(), mode.canExtract());
+    }
+}

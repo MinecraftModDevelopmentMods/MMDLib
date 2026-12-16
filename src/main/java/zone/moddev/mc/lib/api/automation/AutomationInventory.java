@@ -76,20 +76,21 @@ public final class AutomationInventory {
             if (ids.putIfAbsent(group.id(), i) != null)
                 throw new IllegalArgumentException("Duplicate group ID");
             for (int member : group.members())
-                if (!membership.add(
-                    group.type().id() + "/" + group.inventory() + "/" + member))
+                if (!membership.add(group.endpoint() + "/" + group.type().id()
+                    + "/" + group.inventory() + "/" + member))
                     throw new IllegalArgumentException(
                         "Overlapping resource membership: " + group.id());
             var indexed = members.computeIfAbsent(group.type(),
                 ignored -> new Int2ObjectOpenHashMap<>());
-            for (int member : group.members()) {
-                String key = group.type().id() + "/" + member;
-                if (indexed.containsKey(member)) {
-                    indexed.remove(member);
-                    ambiguous.add(key);
-                } else if (!ambiguous.contains(key))
-                    indexed.put(member, group);
-            }
+            if (group.endpoint().isEmpty())
+                for (int member : group.members()) {
+                    String key = group.type().id() + "/" + member;
+                    if (indexed.containsKey(member)) {
+                        indexed.remove(member);
+                        ambiguous.add(key);
+                    } else if (!ambiguous.contains(key))
+                        indexed.put(member, group);
+                }
             group.sides().onChange(() -> {
                 viewChanged();
                 if (owner.getLevel() != null)
@@ -499,7 +500,7 @@ public final class AutomationInventory {
     public IoMode mode(ResourceType<?> type, String inventory, int member,
         net.minecraft.core.Direction side) {
         return groups.stream()
-            .filter(group -> group.type() == type
+            .filter(group -> group.endpoint().isEmpty() && group.type() == type
                 && group.inventory().equals(inventory)
                 && group.contains(member))
             .findFirst().map(group -> group.mode(side)).orElse(IoMode.DISABLED);

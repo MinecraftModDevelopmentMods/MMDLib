@@ -27,6 +27,25 @@ public final class ResourceGroup<T> {
     private final SideConfig sides;
     private final String definitionKey;
     private String inventory = "";
+    private String endpoint = "";
+    private String source;
+
+    /**
+     * Empty for the controller. An extension has its own automation settings.
+     */
+    public String endpoint() {
+        return endpoint;
+    }
+    public String sourceId() {
+        return source == null ? id : source;
+    }
+    public ResourceGroup<T> endpoint(String endpoint, String source) {
+        if (port != null)
+            throw new IllegalStateException("Already bound");
+        this.endpoint = Objects.requireNonNull(endpoint);
+        this.source = Objects.requireNonNull(source);
+        return this;
+    }
     private Function<Direction, T> port;
     private Supplier<Direction> facing = () -> Direction.NORTH;
 

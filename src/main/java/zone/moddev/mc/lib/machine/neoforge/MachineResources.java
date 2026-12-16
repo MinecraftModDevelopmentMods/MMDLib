@@ -256,6 +256,13 @@ public final class MachineResources {
         });
         recipeOnly.forEach(builder::group);
         recipes = builder.build();
+        if (owner instanceof DefinedMachineEntity machine
+            && machine.definition.behavior().automation().declared()) {
+            automation = machine.ports
+                .bind(bindings.values().stream().map(Binding::group).toList());
+            installRecipeAdmission();
+            return this;
+        }
         automation = new AutomationInventory(owner,
             bindings.values().stream().map(Binding::group).toList());
         for (var binding : bindings.values()) {

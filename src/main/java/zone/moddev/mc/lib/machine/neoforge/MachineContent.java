@@ -302,6 +302,11 @@ public final class MachineContent {
             validateResources(definition);
         for (var entry : entities.entrySet()) {
             var type = entry.getValue();
+            var machine = definitions.get(entry.getKey());
+            if (machine.behavior().automation().declared()) {
+                MachinePorts.register(event, machine);
+                continue;
+            }
             // Manual component sockets remain available to menus, not pipes.
             if (definitions.get(entry.getKey()).slots().stream().anyMatch(
                 slot -> slot.role().canInsert() || slot.role().canExtract()))

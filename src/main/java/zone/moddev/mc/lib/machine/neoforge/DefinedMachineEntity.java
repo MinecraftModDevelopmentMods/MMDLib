@@ -63,6 +63,7 @@ public class DefinedMachineEntity extends BaseMachine
     private final zone.moddev.mc.lib.machine.feature.ProcessorEnergy energyProvider;
     private final List<Integer> rangeSlots;
     public final MachineResources resources;
+    final MachinePorts ports = new MachinePorts(this);
     public final MachineInventoryLifecycle inventory;
 
     @Override
@@ -93,6 +94,11 @@ public class DefinedMachineEntity extends BaseMachine
                     config.filterInputs().toArray(String[]::new));
     }
 
+    IoMode energyLimit(net.minecraft.core.Direction side) {
+        return energyProvider == null
+            ? IoMode.BOTH
+            : energyProvider.energyMode(side);
+    }
     /** Stable capability views evaluate both policies on every call. */
     public net.neoforged.neoforge.energy.IEnergyStorage energyCapability(
         @org.jetbrains.annotations.Nullable net.minecraft.core.Direction side) {
