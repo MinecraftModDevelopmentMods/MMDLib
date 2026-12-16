@@ -1,0 +1,83 @@
+package zone.moddev.mc.lib.machine;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import java.util.List;
+import java.util.Map;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.PackType;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import zone.moddev.mc.lib.common.loading.DefinitionLoader.SourceRoot;
+import zone.moddev.mc.lib.machine.definition.MachineDefinition;
+import zone.moddev.mc.lib.machine.definition.MachineDefinitions;
+import zone.moddev.mc.lib.machine.neoforge.MachineResourcePack;
+
+class MachineExtensionTest {
+    @TempDir
+    Path directory;
+    private MachineDefinition load(String children) throws Exception {
+        Files.createDirectories(directory.resolve("machine"));
+        Files.writeString(directory.resolve("machine/stand.xml"),
+            """
+                <machine xmlns="https://moddev.zone/mmdlib/machine" version="1" extends="mmdlib:base_machine" name="Stand">
+                  <appearance preset="model" model="test:block/base"/>
+                  <extensions>%s</extensions>
+                  <storage><items id="items"><slots id="exhibit" count="1" role="storage"/></items></storage>
+                  <screen xmlns="https://moddev.zone/mmdlib/screen"><fill name="machine"/><fill name="info"/></screen>
+                </machine>
+                """
+                .formatted(children));
+        return MachineDefinitions
+            .load(List.of(
+                new SourceRoot("mmdlib", Path.of("src/main/resources/mmdlib"),
+                    getClass().getClassLoader()),
+                new SourceRoot("test", directory, getClass().getClassLoader())))
+            .get(ResourceLocation.parse("test:stand"));
+    }
+    private static final String TOP = """
+        <extension id="top" offset="1 1 0" collision="false" required-for-processing="true">
+            <appearance model="test:block/top">
+                <face-overlay id="lamp" face="front" texture="test:block/lamp"/>
+                <item-display mode="pedestal" slot="exhibit/0"/>
+            </appearance>
+            <shapes><shape bounds="3 0 3 13 8.5 13"/></shapes>
+        </extension>
+        """;
+    @Test
+    void ownedModelAndDisplay() throws Exception {
+        var definition = load(TOP);
+        var e = definition.behavior().extensions().getFirst();
+        assertEquals(new BlockPos(0, 1, 1), e.offset(Direction.EAST));
+        assertEquals(new BlockPos(-1, 0, -1), e.offset(Direction.UP));
+        assertEquals(0, e.appearance().itemDisplay().slot());
+        assertTrue(e.requiredForProcessing());
+        assertFalse(e.collision());
+        assertEquals(8.5, e.appearance().shapes().getFirst().y2());
+        var assets = MachineResourcePack.build(PackType.CLIENT_RESOURCES,
+            Map.of(definition.id(), definition));
+        assertTrue(assets.containsKey(
+            ResourceLocation.parse("test:blockstates/stand_top.json")));
+        assertFalse(assets.containsKey(
+            ResourceLocation.parse("test:models/item/stand_top.json")));
+    }
+    @Test
+    void rejectAliasesOverlapsAndBadSources() {
+        for (var invalid : List.of(TOP + TOP, TOP.replace("1 1 0", "0 0 0"),
+            TOP.replace("exhibit/0", "exhibit/1"),
+            TOP + "<extension id='other' offset='0 1 1' rotate='false'><appearance invisible='true'/></extension>",
+            TOP.replace("id=\"top\"", "id=\"top\" block=\"test:stand\"")))
+            assertThrows(IllegalArgumentException.class, () -> load(invalid));
+    }
+}

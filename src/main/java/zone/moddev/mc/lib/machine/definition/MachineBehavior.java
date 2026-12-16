@@ -97,6 +97,14 @@ public record MachineBehavior(ProcessorDeclaration processor, int stackSize,
         processors = List.copyOf(processors);
         features = List.copyOf(features);
         extensions = List.copyOf(extensions);
+        for (var direction : facing.directions()) {
+            var footprint = new java.util.HashSet<net.minecraft.core.BlockPos>();
+            for (var extension : extensions)
+                if (!footprint.add(extension.offset(direction)))
+                    throw new IllegalArgumentException(
+                        "Overlapping extensions facing " + direction + ": "
+                            + extension.id());
+        }
         if (rangeSlots.size() > 9
             || new java.util.HashSet<>(rangeSlots).size() != rangeSlots.size())
             throw new IllegalArgumentException(

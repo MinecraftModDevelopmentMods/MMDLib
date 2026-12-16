@@ -2,6 +2,7 @@ package zone.moddev.mc.lib.machine.neoforge;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
@@ -47,6 +48,23 @@ public final class MachineExtensionBlock extends Block {
             MachineShapeState.rotate(box).forEach(
                 (face, shape) -> outline.merge(face, shape, Shapes::or));
     }
+    public BlockPos controllerPos(BlockState state, BlockPos pos) {
+        return pos
+            .subtract(spec.offset(state.getValue(BlockStateProperties.FACING)));
+    }
+
+    public boolean belongsTo(BlockState state, BlockState owner) {
+        return owner.getBlock() instanceof DefinedMachineBlock block
+            && controller.equals(BuiltInRegistries.BLOCK.getKey(block))
+            && spec.facing(owner.getValue(block.facingProperty())) == state
+                .getValue(BlockStateProperties.FACING);
+    }
+
+    public BlockState oriented(Direction facing) {
+        return defaultBlockState().setValue(BlockStateProperties.FACING,
+            spec.facing(facing));
+    }
+
     public MachineExtension spec() {
         return spec;
     }
