@@ -56,15 +56,18 @@ final class MachineExtensions {
     }
 
     static List<Part> initial(BlockState state, BlockPos origin) {
-        var all = parts(state, origin);
-        if (all.isEmpty())
-            return all;
-        var inactive = ((DefinedMachineBlock) state
-            .getBlock()).initiallyInactive;
-        return inactive.isEmpty()
-            ? all
-            : all.stream().filter(p -> !inactive.contains(p.spec.id()))
-                .toList();
+        if (!(state.getBlock() instanceof DefinedMachineBlock block)
+            || block.extensions.stream().noneMatch(e -> e.when() != null))
+            return parts(state, origin);
+        // Schema defaults are placeholders. Real capacity, initial slots and
+        // processor values only exist on an initialized machine.
+        var preview = (DefinedMachineEntity) block.newBlockEntity(origin,
+            state);
+        try {
+            return requested(state, origin, preview);
+        } finally {
+            preview.setRemoved();
+        }
     }
 
     // Each ungrouped part is its own placement transaction.
@@ -147,10 +150,6 @@ final class MachineExtensions {
             selected.addAll(batch);
         }
         return selected;
-    }
-
-    static boolean install(Level level, BlockPos origin, BlockState state) {
-        return install(level, origin, state, initial(state, origin));
     }
 
     static boolean install(Level level, BlockPos origin, BlockState state,

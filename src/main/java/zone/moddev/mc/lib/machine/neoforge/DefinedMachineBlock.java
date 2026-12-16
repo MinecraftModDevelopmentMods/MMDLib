@@ -36,7 +36,6 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
     private final zone.moddev.mc.lib.machine.definition.MachineFacing facing;
     private zone.moddev.mc.lib.machine.feature.Processor<?> placementPrototype;
     private boolean comparator;
-    final java.util.Set<String> initiallyInactive = new java.util.HashSet<>();
     java.util.List<zone.moddev.mc.lib.machine.definition.MachineExtension> extensions = java.util.List
         .of();
 
@@ -51,13 +50,6 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
             block.placementPrototype = definition.behavior().processor()
                 .schema(definition.processor());
         block.extensions = definition.behavior().extensions();
-        if (block.extensions.stream().anyMatch(e -> e.when() != null)) {
-            var defaults = definition.visualDefaults();
-            for (var spec : block.extensions)
-                if (spec.when() != null
-                    && !spec.activation(defaults).test(defaults))
-                    block.initiallyInactive.add(spec.id());
-        }
         block.comparator = definition.behavior().comparatorSource() != null;
         return block;
     }
@@ -256,11 +248,10 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
         super.onPlace(state, level, pos, previous, moved);
         if (level.isClientSide() || level.restoringBlockSnapshots)
             return;
-        // Direct world placement may precede block entity creation.
-        if (!state.is(previous.getBlock()) && !level.captureBlockSnapshots)
-            // A packaged machine has not restored its inputs at this point.
-            // Its transaction installs the exact requested conditional
-            // footprint.
+        // Packaged inputs have not been restored yet. The item transaction
+        // installs conditional parts, and direct world edits reconcile on load.
+        if (!extensions.isEmpty() && !state.is(previous.getBlock())
+            && !level.captureBlockSnapshots)
             MachineExtensions.install(level, pos, state,
                 MachineExtensions.parts(state, pos).stream()
                     .filter(part -> part.spec().when() == null).toList());

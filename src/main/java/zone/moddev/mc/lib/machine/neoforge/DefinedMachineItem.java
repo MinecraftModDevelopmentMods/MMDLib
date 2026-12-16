@@ -45,12 +45,13 @@ public final class DefinedMachineItem extends BlockItem {
         net.minecraft.world.level.block.state.BlockState state) {
         var level = context.getLevel();
         var pos = context.getClickedPos();
-        if (!MachineExtensions.fits(level, pos, state, context.getPlayer())
-            || !super.placeBlock(context, state))
+        var footprint = MachineExtensions.placement(level,
+            MachineExtensions.initial(state, pos), context.getPlayer());
+        if (footprint == null || !super.placeBlock(context, state))
             return false;
         // Include all children in NeoForge's captured placement so a veto
         // restores the entire footprint.
-        if (MachineExtensions.install(level, pos, state))
+        if (MachineExtensions.install(level, pos, state, footprint))
             return true;
         if (level.getBlockState(pos) == state && level
             .getBlockEntity(pos) instanceof DefinedMachineEntity machine)

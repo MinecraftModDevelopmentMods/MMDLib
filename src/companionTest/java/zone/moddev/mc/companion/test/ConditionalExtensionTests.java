@@ -8,6 +8,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.DirectionalPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
@@ -43,6 +44,24 @@ public final class ConditionalExtensionTests {
         var level = h.getLevel();
         machine.getBlockState().tick(level, machine.getBlockPos(),
             level.random);
+    }
+
+    @GameTest(template = "empty")
+    public static void placementUsesConfiguredCapacity(GameTestHelper h) {
+        var pos = h.absolutePos(new BlockPos(2, 2, 2));
+        var level = h.getLevel();
+        var block = BuiltInRegistries.BLOCK.get(
+            ResourceLocation.parse("mmdlib_companion:test/conditional_still"));
+        var context = new DirectionalPlaceContext(level, pos, Direction.DOWN,
+            new ItemStack(block), Direction.UP);
+        level.setBlockAndUpdate(pos.north(), Blocks.STONE.defaultBlockState());
+        h.assertTrue(block.getStateForPlacement(context) == null,
+            "Capacity requests the fixed panel immediately");
+        level.removeBlock(pos.north(), false);
+        level.setBlockAndUpdate(pos.above(), Blocks.STONE.defaultBlockState());
+        h.assertTrue(block.getStateForPlacement(context) != null,
+            "An empty buffer does not reserve the vent");
+        h.succeed();
     }
 
     @GameTest(template = "empty")
