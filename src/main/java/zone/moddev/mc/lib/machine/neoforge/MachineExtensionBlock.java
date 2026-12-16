@@ -88,7 +88,7 @@ public final class MachineExtensionBlock extends Block {
     protected void onRemove(BlockState state, Level level, BlockPos pos,
         BlockState next, boolean moving) {
         if (!level.isClientSide && !level.restoringBlockSnapshots
-            && spec.autoRepair() && !next.is(this)) {
+            && !next.is(this)) {
             var base = controllerPos(state, pos);
             if (level.hasChunkAt(base)
                 && belongsTo(state, level.getBlockState(base)))

@@ -487,7 +487,7 @@ public class DefinedMachineEntity extends BaseMachine
     }
 
     public enum ExtensionStatus {
-        PRESENT, MISSING, BLOCKED, UNLOADED
+        INACTIVE, PRESENT, MISSING, BLOCKED, OBSTRUCTED, UNLOADED
     }
 
     public ExtensionStatus extensionStatus(String id) {
@@ -503,15 +503,24 @@ public class DefinedMachineEntity extends BaseMachine
     }
 
     public ExtensionStatus extensionStatus(MachineExtension extension) {
+        if (!requests.active(extension))
+            return ExtensionStatus.INACTIVE;
         var face = facing();
         var pos = worldPosition.offset(extension.offset(face));
         if (level == null || !level.hasChunkAt(pos))
             return ExtensionStatus.UNLOADED;
-        if (level.isOutsideBuildHeight(pos))
+        if (level.isOutsideBuildHeight(pos)
+            || !level.getWorldBorder().isWithinBounds(pos))
             return ExtensionStatus.BLOCKED;
         var state = level.getBlockState(pos);
-        if (state.isAir())
-            return ExtensionStatus.MISSING;
+        if (state.isAir()) {
+            var block = (MachineExtensionBlock) BuiltInRegistries.BLOCK
+                .get(extension.block());
+            return level.isUnobstructed(block.oriented(face), pos,
+                net.minecraft.world.phys.shapes.CollisionContext.empty())
+                    ? ExtensionStatus.MISSING
+                    : ExtensionStatus.OBSTRUCTED;
+        }
         return state.getBlock() instanceof MachineExtensionBlock part
             && part.spec() == extension && state == part.oriented(face)
                 ? ExtensionStatus.PRESENT

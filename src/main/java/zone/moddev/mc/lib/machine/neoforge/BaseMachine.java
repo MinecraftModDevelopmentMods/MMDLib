@@ -262,6 +262,8 @@ public abstract class BaseMachine extends BlockEntity
             multiblock().tick();
         if (isRemoved())
             return;
+        if (this instanceof DefinedMachineEntity host)
+            host.requests.retryIfDue(level.getGameTime());
         boolean structureReady = structureReady();
         var redstone = screenRedstone();
         if (redstone != null)

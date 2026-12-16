@@ -209,6 +209,10 @@ final class MachineExtensions {
         for (var part : parts(state, pos)) {
             if (level.getBlockState(pos) != state)
                 return;
+            if (!level.hasChunkAt(part.pos)) {
+                host.requests.retryLater();
+                continue;
+            }
             if (!host.requests.active(part.spec)) {
                 if (part.present(level))
                     level.removeBlock(part.pos, false);
@@ -223,7 +227,7 @@ final class MachineExtensions {
                 continue;
             if (!part.clear(level)
                 || !level.setBlock(part.pos, part.state, Block.UPDATE_ALL))
-                level.scheduleTick(pos, state.getBlock(), 20);
+                host.requests.retryLater();
             else
                 host.requests.mark(part.spec, true);
         }

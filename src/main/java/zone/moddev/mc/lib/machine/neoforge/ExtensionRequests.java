@@ -22,6 +22,19 @@ final class ExtensionRequests {
     private final Set<String> installed = new HashSet<>();
     private final DefinedMachineEntity owner;
     private VisualVariables variables;
+    private long retryAt = Long.MAX_VALUE;
+
+    // Block tick deduplication would let a long retry hide a new input change.
+    void retryLater() {
+        retryAt = Math.min(retryAt, owner.getLevel().getGameTime() + 20);
+    }
+
+    void retryIfDue(long now) {
+        if (now >= retryAt) {
+            retryAt = Long.MAX_VALUE;
+            schedule();
+        }
+    }
 
     ExtensionRequests(DefinedMachineEntity owner) {
         this.owner = owner;

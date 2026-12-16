@@ -12,6 +12,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.Mirror;
@@ -97,6 +98,22 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
     protected void createBlockStateDefinition(
         StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(facingProperty());
+    }
+
+    @Override
+    protected BlockState updateShape(BlockState state, Direction side,
+        BlockState neighbor, LevelAccessor level, BlockPos pos,
+        BlockPos neighborPos) {
+        if (!level.isClientSide() && !extensions.isEmpty()) {
+            for (var spec : extensions)
+                if (pos.offset(spec.offset(state.getValue(facingProperty())))
+                    .equals(neighborPos)) {
+                    level.scheduleTick(pos, this, 1);
+                    break;
+                }
+        }
+        return super.updateShape(state, side, neighbor, level, pos,
+            neighborPos);
     }
 
     @Override
