@@ -19,6 +19,7 @@ import net.minecraft.server.packs.PackType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import zone.moddev.mc.lib.api.capabilities.RelativeFace;
 import zone.moddev.mc.lib.common.loading.DefinitionLoader.SourceRoot;
 import zone.moddev.mc.lib.machine.definition.MachineDefinition;
 import zone.moddev.mc.lib.machine.definition.MachineDefinitions;
@@ -28,18 +29,23 @@ class MachineExtensionTest {
     @TempDir
     Path directory;
     private MachineDefinition load(String children) throws Exception {
+        return load(children, "");
+    }
+
+    private MachineDefinition load(String children, String controller)
+        throws Exception {
         Files.createDirectories(directory.resolve("machine"));
         Files.writeString(directory.resolve("machine/stand.xml"),
             """
                 <machine xmlns="https://moddev.zone/mmdlib/machine" version="1" extends="mmdlib:base_machine" name="Stand">
                   <appearance preset="model" model="test:block/base"/>
-                  <extensions>%s</extensions>
+                  <extensions>%s</extensions>%s
                   <storage><items id="items"><slots id="exhibit" count="1" role="storage"/></items></storage>
                   <processor id="test" class="zone.moddev.mc.lib.machine.ItemDisplayTest$Fixture"/>
                   <screen xmlns="https://moddev.zone/mmdlib/screen"><fill name="machine"/><fill name="info"/></screen>
                 </machine>
                 """
-                .formatted(children));
+                .formatted(children, controller));
         return MachineDefinitions
             .load(List.of(
                 new SourceRoot("mmdlib", Path.of("src/main/resources/mmdlib"),
@@ -57,6 +63,26 @@ class MachineExtensionTest {
             <shapes><shape bounds="3 0 3 13 8.5 13"/></shapes>
         </extension>
         """;
+    @Test
+    void portsResolveGroupsAndRelativeFaces() throws Exception {
+        String port = "<port group='exhibit' sides='top left' mode='input' when='$extensions.top.present'/>";
+        String xml = TOP.replace("</extension>",
+            "<automation>" + port + "</automation></extension>");
+        var layout = load(xml, "<automation/>").behavior().automation();
+        assertTrue(layout.explicitController());
+        assertFalse(load(xml).behavior().automation().explicitController());
+        var rule = layout.ports().getFirst();
+        assertEquals("top", rule.endpoint());
+        assertEquals(java.util.Set.of(RelativeFace.TOP, RelativeFace.LEFT),
+            rule.sides());
+        assertFalse(rule.unsided());
+        for (var invalid : List.of(xml.replace(port, port + port),
+            xml.replace("group='exhibit'", "group='missing'"),
+            xml.replace("top left", "sideways"),
+            xml.replace("top.present", "unknown.ready")))
+            assertThrows(IllegalArgumentException.class, () -> load(invalid));
+    }
+
     @Test
     void ownedModelAndDisplay() throws Exception {
         var definition = load(TOP);

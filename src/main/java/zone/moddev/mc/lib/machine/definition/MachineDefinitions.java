@@ -1526,6 +1526,11 @@ public final class MachineDefinitions {
                     optionalResource(processor, "on-finish")),
             optional(root, "layout"));
         var defaults = definition.visualDefaults(prototype);
+        try {
+            behavior.automation().validate(definition, defaults);
+        } catch (IllegalArgumentException ex) {
+            throw error(root, ex.getMessage());
+        }
         for (var part : appearanceRules) {
             try {
                 if (part.name().equals("face-overlay")) {
