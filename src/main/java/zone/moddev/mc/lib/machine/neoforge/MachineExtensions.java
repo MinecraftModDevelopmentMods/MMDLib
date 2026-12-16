@@ -121,23 +121,42 @@ final class MachineExtensions {
 
     static boolean fits(Level level, BlockPos origin, BlockState state,
         Player player) {
-        for (var batch : batches(initial(state, origin))) {
+        return placement(level, initial(state, origin), player) != null;
+    }
+
+    static List<Part> requested(BlockState state, BlockPos pos,
+        DefinedMachineEntity host) {
+        return parts(state, pos).stream()
+            .filter(p -> host.requests.active(p.spec)).toList();
+    }
+
+    // A null plan means that placement is denied. Omit unavailable optional
+    // groups.
+    static List<Part> placement(Level level, List<Part> requested,
+        Player player) {
+        var selected = new ArrayList<Part>();
+        for (var batch : batches(requested)) {
             if (batch.stream().anyMatch(p -> !p.clear(level))) {
                 if (required(batch))
-                    return false;
+                    return null;
                 continue;
             }
             if (player != null && batch.stream()
                 .anyMatch(p -> !level.mayInteract(player, p.pos)))
-                return false;
+                return null;
+            selected.addAll(batch);
         }
-        return true;
+        return selected;
     }
 
     static boolean install(Level level, BlockPos origin, BlockState state) {
+        return install(level, origin, state, initial(state, origin));
+    }
+
+    static boolean install(Level level, BlockPos origin, BlockState state,
+        List<Part> footprint) {
         if (level.isClientSide || level.restoringBlockSnapshots)
             return true;
-        var footprint = initial(state, origin);
         if (footprint.isEmpty())
             return true;
         var placed = new ArrayList<Part>();
@@ -160,8 +179,13 @@ final class MachineExtensions {
     static boolean editable(Level level, BlockState state, BlockPos origin,
         Player player) {
         for (var part : parts(state, origin)) {
-            if (!level.hasChunkAt(part.pos))
+            if (!level.hasChunkAt(part.pos)) {
+                if (level
+                    .getBlockEntity(origin) instanceof DefinedMachineEntity host
+                    && !host.requests.active(part.spec))
+                    continue;
                 return false;
+            }
             if (part.present(level) && player != null
                 && !level.mayInteract(player, part.pos))
                 return false;
@@ -184,22 +208,33 @@ final class MachineExtensions {
                 original.put(part.pos, part.state);
                 next.put(part.pos, Blocks.AIR.defaultBlockState());
             }
-        for (var part : parts(after, origin)) {
-            var pos = part.pos;
-            if (!level.hasChunkAt(pos) || level.isOutsideBuildHeight(pos)
-                || !level.getWorldBorder().isWithinBounds(pos)
-                || player != null && !level.mayInteract(player, pos))
-                return false;
-            if (!original.containsKey(pos) && !level.isEmptyBlock(pos)) {
-                if (part.spec.requiredForPlacement())
+        if (!(level
+            .getBlockEntity(origin) instanceof DefinedMachineEntity host))
+            return false;
+        for (var batch : batches(requested(after, origin, host))) {
+            boolean available = true;
+            for (var part : batch) {
+                var pos = part.pos;
+                if (!level.hasChunkAt(pos) || level.isOutsideBuildHeight(pos)
+                    || !level.getWorldBorder().isWithinBounds(pos)
+                    || !original.containsKey(pos) && !level.isEmptyBlock(pos)
+                    || !part.present(level) && !level.isUnobstructed(part.state,
+                        pos, CollisionContext.empty())) {
+                    available = false;
+                    break;
+                }
+                if (player != null && !level.mayInteract(player, pos))
+                    return false;
+            }
+            if (!available) {
+                if (required(batch))
                     return false;
                 continue;
             }
-            if (!part.present(level) && !level.isUnobstructed(part.state, pos,
-                CollisionContext.empty()))
-                return false;
-            original.putIfAbsent(pos, level.getBlockState(pos));
-            next.put(pos, part.state);
+            for (var part : batch) {
+                original.putIfAbsent(part.pos, level.getBlockState(part.pos));
+                next.put(part.pos, part.state);
+            }
         }
         next.entrySet().removeIf(e -> original.get(e.getKey()) == e.getValue());
         var snapshots = new ArrayList<BlockSnapshot>();
@@ -226,6 +261,8 @@ final class MachineExtensions {
             if (committed)
                 for (var pos : applied)
                     level.updateNeighborsAt(pos, next.get(pos).getBlock());
+            if (committed)
+                host.requests.schedule();
             return committed;
         } finally {
             if (!committed)

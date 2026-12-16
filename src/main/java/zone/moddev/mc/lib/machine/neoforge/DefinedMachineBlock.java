@@ -258,7 +258,12 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
             return;
         // Direct world placement may precede block entity creation.
         if (!state.is(previous.getBlock()) && !level.captureBlockSnapshots)
-            MachineExtensions.install(level, pos, state);
+            // A packaged machine has not restored its inputs at this point.
+            // Its transaction installs the exact requested conditional
+            // footprint.
+            MachineExtensions.install(level, pos, state,
+                MachineExtensions.parts(state, pos).stream()
+                    .filter(part -> part.spec().when() == null).toList());
         if (level.getBlockEntity(pos) instanceof DefinedMachineEntity host)
             host.completePlacement();
     }

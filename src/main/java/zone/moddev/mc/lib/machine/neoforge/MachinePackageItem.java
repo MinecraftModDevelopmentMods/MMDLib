@@ -93,11 +93,9 @@ public final class MachinePackageItem extends Item {
             data.getCompound("state"));
         var block = state.getBlock();
         if (state.isAir() || !block.isEnabled(level.enabledFeatures())
-            || (block instanceof DefinedMachineBlock defined
-                && !defined.extensions.isEmpty()
-                    ? !MachineExtensions.fits(level, pos, state,
-                        context.getPlayer())
-                    : block.getStateForPlacement(context) == null)
+            || (!(block instanceof DefinedMachineBlock defined)
+                || defined.extensions.isEmpty())
+                && block.getStateForPlacement(context) == null
             || !state.canSurvive(level, pos)
             || !level.isUnobstructed(state, pos, CollisionContext.empty()))
             return InteractionResult.FAIL;
@@ -113,6 +111,32 @@ public final class MachinePackageItem extends Item {
         if (type == null || !BuiltInRegistries.BLOCK_ENTITY_TYPE
             .getOptional(type).filter(t -> t.isValid(state)).isPresent())
             return InteractionResult.FAIL;
+        var requested = MachineExtensions.parts(state, pos);
+        if (block instanceof DefinedMachineBlock machineBlock
+            && machineBlock.extensions.stream()
+                .anyMatch(e -> e.when() != null)) {
+            // Validate against detached saved inputs. Never expose the
+            // inventory
+            // in the world before the placement event has accepted all cells.
+            if (!(machineBlock.newBlockEntity(pos,
+                state) instanceof DefinedMachineEntity preview)
+                || preview.onlyOpCanSetNbt() || preview.multiblock() != null)
+                return InteractionResult.FAIL;
+            try {
+                preview.loadWithComponents(data.getCompound("machine").copy(),
+                    level.registryAccess());
+                requested = MachineExtensions.requested(state, pos, preview);
+            } catch (RuntimeException failure) {
+                com.mojang.logging.LogUtils.getLogger()
+                    .warn("Could not inspect packaged {}", type, failure);
+                return InteractionResult.FAIL;
+            } finally {
+                preview.setRemoved();
+            }
+        }
+        var footprint = MachineExtensions.placement(level, requested, player);
+        if (footprint == null)
+            return InteractionResult.FAIL;
         // Own this placement transaction just like MultiblockPlacement. Only an
         // empty host is exposed
         // to the placement event. A denied or failed restore cannot spill a
@@ -120,10 +144,9 @@ public final class MachinePackageItem extends Item {
         var snapshot = BlockSnapshot.create(level.dimension(), level, pos);
         var snapshots = new java.util.ArrayList<BlockSnapshot>();
         snapshots.add(snapshot);
-        for (var part : MachineExtensions.parts(state, pos))
-            if (part.clear(level))
-                snapshots.add(
-                    BlockSnapshot.create(level.dimension(), level, part.pos()));
+        for (var part : footprint)
+            snapshots.add(
+                BlockSnapshot.create(level.dimension(), level, part.pos()));
         boolean capture = level.captureBlockSnapshots;
         boolean committed = false;
         level.captureBlockSnapshots = false;
@@ -135,15 +158,13 @@ public final class MachinePackageItem extends Item {
                     || host.multiblock() != null || host.onlyOpCanSetNbt()
                     || !type.equals(BuiltInRegistries.BLOCK_ENTITY_TYPE
                         .getKey(host.getType()))
-                    || !MachineExtensions.install(level, pos, state)
+                    || !MachineExtensions.install(level, pos, state, footprint)
                     || (snapshots.size() == 1
                         ? EventHooks.onBlockPlace(player, snapshot,
                             context.getClickedFace())
                         : EventHooks.onMultiBlockPlace(player, snapshots,
                             context.getClickedFace()))
-                    || MachineExtensions.parts(state, pos).stream()
-                        .anyMatch(p -> p.spec().requiredForPlacement()
-                            && !p.present(level))
+                    || footprint.stream().anyMatch(p -> !p.present(level))
                     || level.getBlockEntity(pos) != host
                     || player.getItemInHand(context.getHand()) != stack
                     || !state.canSurvive(level, pos))
@@ -155,6 +176,13 @@ public final class MachinePackageItem extends Item {
                     com.mojang.logging.LogUtils.getLogger()
                         .warn("Could not unpack {} at {}", type, pos, failure);
                     return InteractionResult.FAIL;
+                }
+                if (host instanceof DefinedMachineEntity restored
+                    && !restored.definition.behavior().extensions().isEmpty()) {
+                    if (!MachineExtensions.requested(state, pos, restored)
+                        .equals(requested))
+                        return InteractionResult.FAIL;
+                    restored.requests.schedule();
                 }
                 host.setChanged();
                 // Creative use restores the count of the original stack, so

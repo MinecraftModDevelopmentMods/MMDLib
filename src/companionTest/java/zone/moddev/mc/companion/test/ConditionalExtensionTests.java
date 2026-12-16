@@ -1,20 +1,30 @@
 package zone.moddev.mc.companion.test;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import zone.moddev.mc.lib.MMDLib;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity.ExtensionStatus;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
+import zone.moddev.mc.lib.machine.neoforge.MachineContent;
+import zone.moddev.mc.lib.machine.neoforge.WrenchActions;
 
 @GameTestHolder("mmdlib_companion")
 @PrefixGameTestTemplate(false)
@@ -33,6 +43,70 @@ public final class ConditionalExtensionTests {
         var level = h.getLevel();
         machine.getBlockState().tick(level, machine.getBlockPos(),
             level.random);
+    }
+
+    @GameTest(template = "empty")
+    public static void rotationAndUnpackingRespectTheSavedRequest(
+        GameTestHelper h) {
+        var machine = place(h);
+        var level = h.getLevel();
+        var pos = machine.getBlockPos();
+        var player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.setPos(Vec3.atCenterOf(pos.west(2)));
+        var hand = InteractionHand.MAIN_HAND;
+        var wrench = new ItemStack(MMDLib.MMD_WRENCH.get());
+        player.setItemInHand(hand, wrench);
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.south().above(),
+            Blocks.STONE.defaultBlockState());
+        h.assertTrue(
+            WrenchActions.rotate(machine, player)
+                && machine.facing() == Direction.EAST,
+            "Inactive mast does not constrain rotation");
+        level.removeBlock(pos.south().above(), false);
+        machine.energy.setStored(300);
+        reconcile(h, machine);
+        level.setBlockAndUpdate(pos.west().above(),
+            Blocks.STONE.defaultBlockState());
+        h.assertTrue(
+            !WrenchActions.rotate(machine, player)
+                && machine.facing() == Direction.EAST
+                && machine.hasExtension("shaft") && machine.hasExtension("cap"),
+            "Blocked rotation leaves every original part intact");
+        h.assertTrue(
+            WrenchActions.pickup(machine, player, wrench)
+                && level.isEmptyBlock(pos) && level.isEmptyBlock(pos.south())
+                && level.isEmptyBlock(pos.south().above()),
+            "Pickup clears the active group");
+        var bag = player.getInventory();
+        var parcel = BuiltInRegistries.ITEM.get(MachineContent.PACKAGE);
+        var slot = bag.findSlotMatchingItem(bag.items.stream()
+            .filter(s -> s.is(parcel)).findFirst().orElseThrow());
+        var packed = bag.removeItemNoUpdate(slot);
+        player.setItemInHand(hand, packed);
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos.below()), Direction.UP,
+            pos.below(), false);
+        level.setBlockAndUpdate(pos.south().above(),
+            Blocks.STONE.defaultBlockState());
+        h.assertTrue(
+            !packed.useOn(new UseOnContext(player, hand, hit)).consumesAction()
+                && packed.getCount() == 1 && level.isEmptyBlock(pos)
+                && level.isEmptyBlock(pos.south()),
+            "Blocked saved mast preserves the package without partial placement");
+        level.removeBlock(pos.south().above(), false);
+        h.assertTrue(
+            packed.useOn(new UseOnContext(player, hand, hit)).consumesAction()
+                && player.getItemInHand(hand).isEmpty()
+                && level.getBlockEntity(
+                    pos) instanceof DefinedMachineEntity restored
+                && restored.facing() == Direction.EAST
+                && restored.energy.stored() == 300
+                && restored.hasExtension("shaft")
+                && restored.hasExtension("cap")
+                && restored.hasExtension("vent"),
+            "Unpack restores exactly the active footprint at the saved facing");
+        h.succeed();
     }
 
     @GameTest(template = "empty")
