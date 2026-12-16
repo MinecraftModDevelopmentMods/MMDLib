@@ -56,6 +56,12 @@ public final class MachineActor implements AutoCloseable {
      * by listeners.
      */
     public boolean allowBreak(BlockPos pos, BlockState expected) {
+        // The break listener redirects these parts immediately to a real
+        // controller
+        // break. They cannot be approved as a single-cell automated harvest.
+        if (expected.getBlock() instanceof MachineExtensionBlock part
+            && part.spec().breakController())
+            return false;
         return mayInteract(pos) && level.getBlockState(pos) == expected
             && !CommonHooks.fireBlockBreak(level,
                 player.gameMode.getGameModeForPlayer(), player, pos, expected)

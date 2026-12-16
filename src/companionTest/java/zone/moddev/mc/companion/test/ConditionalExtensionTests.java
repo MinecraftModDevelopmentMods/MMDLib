@@ -24,6 +24,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import zone.moddev.mc.lib.MMDLib;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity.ExtensionStatus;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
+import zone.moddev.mc.lib.machine.neoforge.MachineActor;
 import zone.moddev.mc.lib.machine.neoforge.MachineContent;
 import zone.moddev.mc.lib.machine.neoforge.WrenchActions;
 
@@ -44,6 +45,32 @@ public final class ConditionalExtensionTests {
         var level = h.getLevel();
         machine.getBlockState().tick(level, machine.getBlockPos(),
             level.random);
+    }
+
+    @GameTest(template = "empty")
+    public static void breakProbeLeavesControllerIntact(GameTestHelper h) {
+        var machine = place(h);
+        var level = h.getLevel();
+        var pos = machine.getBlockPos();
+        machine.energy.setStored(100);
+        reconcile(h, machine);
+        var target = pos.above();
+        var state = level.getBlockState(target);
+        h.assertTrue(machine.hasExtension("vent"), "Vent is installed");
+        var profile = new com.mojang.authlib.GameProfile(
+            java.util.UUID.randomUUID(), "Probe");
+        try (var actor = new MachineActor(level, profile, pos.west(),
+            ItemStack.EMPTY)) {
+            h.assertTrue(
+                actor.mayInteract(target) && !actor.allowBreak(target, state),
+                "A controller break cannot be approved as a harvest");
+        }
+        h.assertTrue(
+            level.getBlockEntity(pos) == machine
+                && level.getBlockState(target) == state
+                && machine.energy.stored() == 100,
+            "Permission checks must preserve the whole machine");
+        h.succeed();
     }
 
     @GameTest(template = "empty")
