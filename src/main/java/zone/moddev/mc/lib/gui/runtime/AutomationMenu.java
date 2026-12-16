@@ -180,7 +180,7 @@ public final class AutomationMenu implements AddonSession,
      * request.
      */
     public boolean slotVisible(int group, int localSlot) {
-        if (!addons)
+        if (!addons || !inventory.group(group).addonsEnabled())
             return false;
         var view = inventoryView(group);
         return view.slotVisible(view.slots().get(localSlot),
@@ -192,7 +192,8 @@ public final class AutomationMenu implements AddonSession,
      * affects interaction.
      */
     public boolean visible(int group, Element element) {
-        if (!addons || !open || group != selected)
+        if (!addons || !inventory.group(group).addonsEnabled() || !open
+            || group != selected)
             return false;
         var view = inventoryView(group);
         if (element == view)
@@ -216,7 +217,7 @@ public final class AutomationMenu implements AddonSession,
     }
 
     public boolean addonsEnabled() {
-        return addons;
+        return addons && inventory.group(selected).addonsEnabled();
     }
 
     public int selected() {

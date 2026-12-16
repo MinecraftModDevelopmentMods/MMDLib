@@ -358,6 +358,15 @@ public class FluidStorage
      * without renumbering.
      */
     public IFluidHandler view(IntFunction<IoMode> mode) {
+        return view(mode, stack -> true);
+    }
+
+    /**
+     * Additional access-point filter, applied during tank selection and
+     * simulation.
+     */
+    public IFluidHandler view(IntFunction<IoMode> mode,
+        java.util.function.Predicate<FluidStack> accepts) {
         return new IFluidHandler() {
             @Override
             public int getTanks() {
@@ -377,7 +386,7 @@ public class FluidStorage
             @Override
             public boolean isFluidValid(int tank, FluidStack stack) {
                 return inRange(tank) && mode.apply(tank).canInsert()
-                    && roles.get(tank).canInsert()
+                    && roles.get(tank).canInsert() && accepts.test(stack)
                     && automationRules.get(tank).test(stack)
                     && FluidStorage.this.isFluidValid(tank, stack);
             }
@@ -387,6 +396,7 @@ public class FluidStorage
                 return FluidStorage.this.fill(resource, action,
                     tank -> roles.get(tank).canInsert()
                         && mode.apply(tank).canInsert()
+                        && accepts.test(resource)
                         && automationRules.get(tank).test(resource));
             }
 
@@ -394,7 +404,8 @@ public class FluidStorage
             public FluidStack drain(FluidStack resource, FluidAction action) {
                 return FluidStorage.this.drain(resource, action,
                     tank -> roles.get(tank).canExtract()
-                        && mode.apply(tank).canExtract() && automationRules
+                        && mode.apply(tank).canExtract()
+                        && accepts.test(getFluidInTank(tank)) && automationRules
                             .get(tank).test(getFluidInTank(tank)));
             }
 
@@ -402,7 +413,8 @@ public class FluidStorage
             public FluidStack drain(int maxDrain, FluidAction action) {
                 return FluidStorage.this.drain(maxDrain, action,
                     tank -> roles.get(tank).canExtract()
-                        && mode.apply(tank).canExtract() && automationRules
+                        && mode.apply(tank).canExtract()
+                        && accepts.test(getFluidInTank(tank)) && automationRules
                             .get(tank).test(getFluidInTank(tank)));
             }
         };

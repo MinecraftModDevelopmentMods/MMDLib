@@ -306,6 +306,8 @@ public final class AutomationInventory {
             || stack.isEmpty())
             return false;
         int group = slot / SLOTS_PER_GROUP, sub = slot % SLOTS_PER_GROUP;
+        if (!group(group).addonsEnabled())
+            return false;
         if (sub < COLUMNS)
             return acceptsAddon(group(group), slots, slot, stack);
         return filterSupported(group, sub - COLUMNS)
@@ -318,7 +320,7 @@ public final class AutomationInventory {
      */
     public static boolean acceptsAddon(ResourceGroup<?> group,
         IItemHandler contents, int slot, ItemStack stack) {
-        if (slot < 0 || slot >= contents.getSlots()
+        if (!group.addonsEnabled() || slot < 0 || slot >= contents.getSlots()
             || slot % SLOTS_PER_GROUP >= COLUMNS || stack.isEmpty())
             return false;
         var capability = stack.getCapability(AddonCapabilities.ADDON);
@@ -415,8 +417,12 @@ public final class AutomationInventory {
             var claimed = new ArrayList<ItemStack>();
             for (int c = 0; c < COLUMNS; c++) {
                 var stack = addon(g, c);
+                if (!group(g).addonsEnabled() && !stack.isEmpty()) {
+                    recovery.add(stack.copy());
+                    slots.setStackInSlot(addonSlot(g, c), ItemStack.EMPTY);
+                }
                 var provider = stack.getCapability(AddonCapabilities.ADDON);
-                if (provider != null) {
+                if (group(g).addonsEnabled() && provider != null) {
                     if (claimed.stream().anyMatch(s -> conflicts(stack, s))) {
                         // Keep the first role after reload; recover duplicates
                         // and their attached

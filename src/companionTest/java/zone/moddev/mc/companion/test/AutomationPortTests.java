@@ -13,6 +13,7 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import zone.moddev.mc.lib.api.automation.AutomationInventory;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
 import zone.moddev.mc.lib.machine.neoforge.MachinePorts;
@@ -26,6 +27,44 @@ public final class AutomationPortTests {
             .get(ResourceLocation.parse("mmdlib_companion:test/access_points"));
         h.getLevel().setBlockAndUpdate(pos, block.defaultBlockState());
         return pos;
+    }
+
+    @GameTest(template = "empty")
+    public static void portFilterDoesNotLeakAcrossTheSharedStore(
+        GameTestHelper h) {
+        var pos = place(h);
+        var level = h.getLevel();
+        var access = MachinePorts.at(level, pos.above());
+        var inventory = access.inventory();
+        int g = inventory.index(access.groups().getFirst().id());
+        var filter = new ItemStack(BuiltInRegistries.ITEM
+            .get(ResourceLocation.parse("mmdlib:basic_item_filter")));
+        int locked = inventory.index(access.groups().get(1).id());
+        h.assertTrue(!inventory
+            .accepts(AutomationInventory.addonSlot(locked, 0), filter),
+            "Addons disabled on extra");
+        h.assertTrue(
+            inventory.slots()
+                .insertItem(AutomationInventory.addonSlot(g, 0), filter, false)
+                .isEmpty()
+                && inventory.editAddon(g, 0, inventory.generation(g, 0),
+                    inventory.revision(g, 0), "samples", 0, "sample",
+                    new ItemStack(Items.DIAMOND), level.registryAccess()),
+            "Configure an extension whitelist");
+        var top = level.getCapability(Capabilities.ItemHandler.BLOCK,
+            pos.above(), Direction.UP);
+        var front = level.getCapability(Capabilities.ItemHandler.BLOCK, pos,
+            Direction.NORTH);
+        h.assertTrue(
+            !top.insertItem(0, new ItemStack(Items.STONE), false).isEmpty()
+                && top.insertItem(0, new ItemStack(Items.DIAMOND), false)
+                    .isEmpty(),
+            "Port filter applies to passive insertion");
+        access.owner().items.inventory("cargo").setStackInSlot(1,
+            new ItemStack(Items.STONE));
+        h.assertTrue(front.extractItem(1, 1, false).is(Items.STONE),
+            "Controller output has its own filters");
+        h.succeed();
     }
 
     @GameTest(template = "empty")

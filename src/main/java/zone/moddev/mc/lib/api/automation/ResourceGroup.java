@@ -29,6 +29,18 @@ public final class ResourceGroup<T> {
     private String inventory = "";
     private String endpoint = "";
     private String source;
+    private boolean addons = true;
+
+    public boolean addonsEnabled() {
+        return addons;
+    }
+
+    public ResourceGroup<T> addons(boolean enabled) {
+        if (port != null)
+            throw new IllegalStateException("Already bound");
+        addons = enabled;
+        return this;
+    }
 
     /**
      * Empty for the controller. An extension has its own automation settings.

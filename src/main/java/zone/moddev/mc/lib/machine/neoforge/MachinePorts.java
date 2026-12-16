@@ -164,7 +164,7 @@ public final class MachinePorts {
         var group = new ResourceGroup<>(id, source.name(), source.colour(),
             source.type(), mode, source.members(), source.highlights(),
             new SideConfig(mode).constrain(unavailable, port.configurable()))
-            .endpoint(port.endpoint(), source.id());
+            .endpoint(port.endpoint(), source.id()).addons(port.addons());
         if (!source.inventory().isEmpty())
             group.inventory(source.inventory());
         return group.bind(
@@ -175,6 +175,9 @@ public final class MachinePorts {
     }
 
     private Object view(ResourceGroup<?> group, Port port, Direction side) {
+        int index = inventory.index(group.id());
+        java.util.function.Predicate<Object> accepts = stack -> inventory
+            .acceptsResource(index, stack);
         var members = group.members();
         var mode = group.supported();
         java.util.function.BooleanSupplier valid = () -> active(port)
@@ -183,11 +186,12 @@ public final class MachinePorts {
             var handler = host.items.inventory(group.inventory())
                 .view(i -> group.mode(side));
             return PortViews.items(() -> valid.getAsBoolean() ? handler : null,
-                mode.canInsert(), mode.canExtract(), members, stack -> true);
+                mode.canInsert(), mode.canExtract(), members, accepts);
         }
         if (group.type() == ResourceType.FLUIDS) {
             var handler = host.fluids.view(
-                i -> group.contains(i) ? group.mode(side) : IoMode.DISABLED);
+                i -> group.contains(i) ? group.mode(side) : IoMode.DISABLED,
+                accepts::test);
             return PortViews.fluids(() -> valid.getAsBoolean() ? handler : null,
                 mode.canInsert(), mode.canExtract(), members);
         }
