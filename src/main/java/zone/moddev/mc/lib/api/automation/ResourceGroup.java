@@ -141,7 +141,7 @@ public final class ResourceGroup<T> {
             ? definitionKey
             : definitionKey + "/"
                 + Integer.toHexString(Objects.hash(endpoint, source,
-                    sides.disabledFaceMask(), sides.configurable(), addons));
+                    sides.excludedFaceMask(), sides.configurable(), addons));
     }
 
     public Component name() {

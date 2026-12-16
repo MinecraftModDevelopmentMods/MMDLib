@@ -95,6 +95,28 @@ public final class AutomationPortTests {
     }
 
     @GameTest(template = "empty")
+    public static void dynamicFaceChangesPreservePortIdentity(
+        GameTestHelper h) {
+        var pos = place(h);
+        var group = MachinePorts.at(h.getLevel(), pos.above()).groups()
+            .getFirst();
+        var key = group.definitionKey();
+        var sides = group.sides();
+        sides.disabledFaces(java.util.Set.of(RelativeFace.TOP));
+        h.assertTrue(
+            !sides.faceAvailable(RelativeFace.TOP)
+                && key.equals(group.definitionKey()),
+            "Temporary mask can synchronize without changing menu identity");
+        sides.disabledFaces(java.util.Set.of());
+        h.assertTrue(
+            sides.faceAvailable(RelativeFace.TOP)
+                && !sides.faceAvailable(RelativeFace.FRONT)
+                && key.equals(group.definitionKey()),
+            "XML exclusions stay in force after re-enabling");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void portSettingsSurvivePackagingAndPullFromExtension(
         GameTestHelper h) {
         var pos = place(h);

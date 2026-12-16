@@ -81,6 +81,11 @@ public final class SideConfig {
         return this;
     }
 
+    /** Definition-time exclusions, independent of temporary machine state. */
+    public int excludedFaceMask() {
+        return excluded;
+    }
+
     public int disabledFaceMask() {
         return disabledFaces;
     }
