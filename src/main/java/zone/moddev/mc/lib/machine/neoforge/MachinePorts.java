@@ -23,6 +23,7 @@ import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
 import zone.moddev.mc.lib.api.capabilities.SideConfig;
 import zone.moddev.mc.lib.machine.definition.AutomationPorts.Port;
+import zone.moddev.mc.lib.machine.definition.AutomationPorts;
 import zone.moddev.mc.lib.machine.definition.MachineDefinition;
 import zone.moddev.mc.lib.machine.definition.MachineExtension;
 import zone.moddev.mc.lib.machine.presentation.VisualCondition;
@@ -34,6 +35,7 @@ public final class MachinePorts {
     private final Map<String, Port> rules = new LinkedHashMap<>();
     private final Map<String, MachineExtension> extensions = new LinkedHashMap<>();
     private AutomationInventory inventory;
+    private Direction lastFacing;
     private final Map<String, Long> revisions = new LinkedHashMap<>();
     private final Map<String, Boolean> enabled = new LinkedHashMap<>();
 
@@ -60,11 +62,13 @@ public final class MachinePorts {
             return;
         var level = host.getLevel();
         var changed = new java.util.HashSet<BlockPos>();
+        boolean rotated = lastFacing != null && lastFacing != host.facing();
+        lastFacing = host.facing();
         for (var group : inventory.groups()) {
-            boolean next = active(rules.get(group.id()));
+            boolean next = group.available();
             var before = enabled.put(group.id(), next);
-            if (before == null || before != next) {
-                if (!next)
+            if (before == null || before != next || rotated) {
+                if (!next || rotated)
                     revisions.merge(group.id(), 1L, Long::sum);
                 changed.add(group.origin(host.getBlockPos()));
             }
@@ -74,8 +78,14 @@ public final class MachinePorts {
                 if (!level.hasChunkAt(pos))
                     continue;
                 level.invalidateCapabilities(pos);
-                level.updateNeighborsAt(pos,
-                    level.getBlockState(pos).getBlock());
+                var state = level.getBlockState(pos);
+                // Pipes can derive their arms from updateShape even when the
+                // port block is unchanged.
+                if (pos.equals(host.getBlockPos())
+                    || state.getBlock() instanceof MachineExtensionBlock) {
+                    state.updateNeighbourShapes(level, pos, Block.UPDATE_ALL);
+                    level.updateNeighborsAt(pos, state.getBlock());
+                }
             }
             FeatureSync.send(host);
         }
@@ -111,6 +121,12 @@ public final class MachinePorts {
                 .anyMatch(p -> spec.id().equals(p.endpoint())))
                 blocks.add(BuiltInRegistries.BLOCK.get(spec.block()));
         var targets = blocks.toArray(Block[]::new);
+        var rules = machine.behavior().automation().ports();
+        AutomationPorts.customGroups(machine).stream()
+            .filter(group -> rules.stream()
+                .anyMatch(rule -> rule.group().equals(group.id())))
+            .map(ResourceGroup::type).distinct()
+            .forEach(type -> registerCustom(event, targets, type));
         event
             .registerBlock(
                 Capabilities.ItemHandler.BLOCK, (level, pos, state, entity,
@@ -123,6 +139,13 @@ public final class MachinePorts {
         event.registerBlock(
             Capabilities.EnergyStorage.BLOCK, (level, pos, state, entity,
                 side) -> lookup(level, pos, side, ResourceType.ENERGY),
+            targets);
+    }
+
+    private static <T> void registerCustom(RegisterCapabilitiesEvent event,
+        Block[] targets, ResourceType<T> type) {
+        event.registerBlock(MachinePortAdapters.require(type).capability(),
+            (level, pos, state, entity, side) -> lookup(level, pos, side, type),
             targets);
     }
 
@@ -178,19 +201,19 @@ public final class MachinePorts {
         if (type == ResourceType.FLUIDS)
             return type.handlerType().cast(CombinedPorts.fluids(views.stream()
                 .map(ResourceType.FLUIDS.handlerType()::cast).toList()));
-        return views.getFirst();
+        return MachinePortAdapters.require(type).combine(views);
     }
 
     private boolean exposed(ResourceGroup<?> group, Direction side) {
         var rule = rules.get(group.id());
-        return (side != null || rule.unsided()) && active(rule)
+        return (side != null || rule.unsided())
             && group.mode(side) != IoMode.DISABLED;
     }
 
-    private boolean active(Port port) {
+    private boolean active(String id, Port port) {
         var level = host.getLevel();
         if (level != null && level.isClientSide)
-            return enabled.getOrDefault(key(port), false);
+            return enabled.getOrDefault(id, false);
         return level != null && !host.isRemoved()
             && (port.when().equals("true")
                 || host.features.condition(port.when()))
@@ -210,8 +233,10 @@ public final class MachinePorts {
                 groups.add(bind(source,
                     new Port("", source.id(), Set.of(RelativeFace.values()),
                         source.supported(), true, true, true, "true")));
+        var available = new ArrayList<ResourceGroup<?>>(sources);
+        available.addAll(AutomationPorts.customGroups(host.definition));
         for (var rule : layout.ports()) {
-            var source = sources.stream()
+            var source = available.stream()
                 .filter(s -> s.id().equals(rule.group())).findFirst()
                 .orElseThrow();
             groups.add(bind(source, rule));
@@ -245,17 +270,17 @@ public final class MachinePorts {
                     ? host.getBlockPos()
                     : host.getBlockPos()
                         .offset(extension.offset(host.facing())),
-                () -> active(port));
+                () -> active(id, port));
         if (!source.inventory().isEmpty())
             group.inventory(source.inventory());
         return group.bind(
             () -> extension == null
                 ? host.facing()
                 : extension.facing(host.facing()),
-            side -> source.type().handlerType().cast(view(group, port, side)));
+            side -> source.type().handlerType().cast(view(group, side)));
     }
 
-    private Object view(ResourceGroup<?> group, Port port, Direction side) {
+    private <T> Object view(ResourceGroup<T> group, Direction side) {
         int index = inventory.index(group.id());
         java.util.function.Predicate<Object> accepts = stack -> inventory
             .acceptsResource(index, stack);
@@ -265,7 +290,7 @@ public final class MachinePorts {
         var origin = group.origin(host.getBlockPos());
         java.util.function.BooleanSupplier valid = () -> revision == revisions
             .getOrDefault(group.id(), 0L)
-            && origin.equals(group.origin(host.getBlockPos())) && active(port)
+            && origin.equals(group.origin(host.getBlockPos()))
             && group.mode(side) != IoMode.DISABLED;
         if (group.type() == ResourceType.ITEMS) {
             var handler = host.items.inventory(group.inventory())
@@ -280,6 +305,11 @@ public final class MachinePorts {
             return PortViews.fluids(() -> valid.getAsBoolean() ? handler : null,
                 mode.canInsert(), mode.canExtract(), members);
         }
+        if (group.type() != ResourceType.ENERGY)
+            return MachinePortAdapters.require(group.type()).view(host, group,
+                side,
+                () -> valid.getAsBoolean() ? group.mode(side) : IoMode.DISABLED,
+                value -> valid.getAsBoolean() && accepts.test(value));
         var handler = host.energy.view(() -> ResourceGroup
             .intersect(group.mode(side), host.energyLimit(side)));
         return PortViews.energy(() -> valid.getAsBoolean() ? handler : null,

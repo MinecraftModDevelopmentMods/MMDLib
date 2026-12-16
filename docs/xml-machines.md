@@ -1513,8 +1513,84 @@ for an orphaned block when its controller's chunk is available again.
 On a `DefinedMachineEntity`, call `hasExtension("case")` for presence or
 `extensionStatus("case")` for the detailed state described below.
 An unknown ID raises an error. `extensionsReady()` checks only parts marked
-`required-for-processing="true"`. Ordinary side automation remains on the
-controller.
+`required-for-processing="true"`. By default only the controller exposes automation.
+
+### Automation ports on a controller or extension
+
+Put an `<automation>` element directly inside the machine or any extension,
+including members of atomic groups. Each port references a controller resource
+group. No storage or block entity is created in the extension.
+
+For a machine with item groups `cargo` and `extra`, a tank group `water` and
+energy storage, these declarations give the controller an output and the
+hopper two item inputs, a conditional water inlet and a power connection.
+
+```xml
+<automation>
+  <port group="cargo" sides="front" mode="output"/>
+</automation>
+<extensions>
+  <extension id="hopper" offset="0 1 0">
+    <appearance model="minecraft:block/iron_block"/>
+    <automation>
+      <port group="cargo" sides="top left" mode="input"/>
+      <port group="extra" sides="top" mode="input"
+            configurable="false" addons="false"/>
+      <port group="water" sides="top" mode="input"
+            when="$energy.energy.stored &gt; 0"/>
+      <port group="energy" sides="back" unsided="true"/>
+    </automation>
+  </extension>
+</extensions>
+```
+
+Omit the controller's automation section to keep its existing built-in
+groups. An explicit section exposes only the listed groups. Use
+`<automation/>` to close the controller completely. Extensions start closed.
+
+| Port attribute | Meaning |
+| --- | --- |
+| `group` | Required automation group ID. Use `energy` for the power buffer. Declare a group once per block. Manual slots and ghost groups stay private. |
+| `sides` | Space-separated `front back left right top bottom`, `horizontal` or `all` (default). Faces follow the part's orientation. A non-rotating part faces north. |
+| `mode` | Defaults to the group's permissions. `input`, `output` and `both` can only narrow those permissions. |
+| `configurable` | Defaults to true. False fixes all face modes to the XML values. |
+| `addons` | Defaults to true. False disables the add-on and filter slots for this port. |
+| `unsided` | Defaults to false. True permits queries without a direction using the declared mode, independently of player face settings. |
+| `when` | Boolean visual expression, true by default. The part must also be present. |
+
+When several groups share a face, item slots and fluid tanks appear in port
+declaration order, then member order. Handlers expose only the selected
+members. Their storage admission rules still apply. Closing a port disables
+access through cached views. Consumers should re-query on capability
+invalidation.
+
+The side drawer selects the clicked block when possible. Use its top arrows
+to change blocks, then select a group by colour. Each block and group keeps
+its own side settings, add-ons and filters. A direct filter covers the entire
+port, including passive access. A module filter covers just its pusher or
+puller. Modules target neighbours of their own block. Inactive ports remain
+selectable for add-on recovery.
+
+Keep extension and group IDs stable across updates. Settings, add-ons and
+pending transfers belong to the controller and survive packaging. Wrench
+copy and paste carry settings only and validate the target's face policy.
+
+#### Adding a resource type
+
+Register a `ResourceType<T>` and a `MachinePortAdapters.Adapter<T>` through
+`MachinePortAdapters.register` on both sides before machine XML loads.
+The adapter supplies its sided NeoForge block capability. Its `groups`
+method returns deterministic resource group descriptions for supported
+machines and an empty list for others. Give each custom group a unique ID.
+Expose it explicitly, for example `<port group="gas" sides="back"/>`.
+
+The mod owns the storage. In `view`, resolve it using `group.sourceId()` and
+expose only `group.members()`. Read the supplied live mode on every operation,
+including simulation, and apply the supplied filter in both directions.
+Treat a disabled view as inaccessible. In `combine`, keep member addresses
+stable if an earlier child becomes unavailable. Register an
+`AutomationTransfers.Transport<T>` separately for pushers and pullers.
+Pipe routing and rendering remain the transport mod's responsibility.
 
 ### Conditional extensions and atomic groups
 

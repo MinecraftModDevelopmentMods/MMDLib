@@ -10,19 +10,30 @@ import java.nio.file.Path;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
+
+import net.neoforged.neoforge.capabilities.BlockCapability;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import zone.moddev.mc.lib.api.automation.ResourceGroup;
+import zone.moddev.mc.lib.api.automation.ResourceType;
+import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
+import zone.moddev.mc.lib.api.capabilities.SideConfig;
 import zone.moddev.mc.lib.common.loading.DefinitionLoader.SourceRoot;
 import zone.moddev.mc.lib.machine.definition.MachineDefinition;
 import zone.moddev.mc.lib.machine.definition.MachineDefinitions;
+import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
+import zone.moddev.mc.lib.machine.neoforge.MachinePortAdapters;
 import zone.moddev.mc.lib.machine.neoforge.MachineResourcePack;
 
 class MachineExtensionTest {
@@ -96,6 +107,51 @@ class MachineExtensionTest {
             xml.replace("top left", "sideways"),
             xml.replace("top.present", "unknown.ready")))
             assertThrows(IllegalArgumentException.class, () -> load(invalid));
+    }
+
+    private interface Gas {
+        boolean accepts(String sample);
+    }
+
+    @Test
+    void customCapabilityGroupsObeyTheSamePortPolicy() throws Exception {
+        var resource = ResourceType.register("test:port_gas", Gas.class);
+        var cap = BlockCapability.createSided(resource.id(), Gas.class);
+        var adapter = new MachinePortAdapters.Adapter<Gas>() {
+            public ResourceType<Gas> type() {
+                return resource;
+            }
+            public BlockCapability<Gas, Direction> capability() {
+                return cap;
+            }
+            public List<ResourceGroup<Gas>> groups(
+                MachineDefinition definition) {
+                if (!definition.id()
+                    .equals(ResourceLocation.parse("test:stand")))
+                    return List.of();
+                return List.of(new ResourceGroup<>("gas",
+                    Component.literal("Gas"), 0xff0000, resource, IoMode.INPUT,
+                    List.of(0), List.of(), new SideConfig(IoMode.INPUT)));
+            }
+            public Gas view(DefinedMachineEntity owner,
+                ResourceGroup<Gas> group, Direction side, Supplier<IoMode> mode,
+                Predicate<Object> filter) {
+                return sample -> mode.get().canInsert() && filter.test(sample);
+            }
+            public Gas combine(List<Gas> views) {
+                return sample -> views.stream()
+                    .anyMatch(g -> g.accepts(sample));
+            }
+        };
+        MachinePortAdapters.register(adapter);
+        assertThrows(IllegalArgumentException.class,
+            () -> MachinePortAdapters.register(adapter));
+        var input = TOP.replace("</extension>",
+            "<automation><port group='gas' sides='top' mode='input'/></automation></extension>");
+        assertEquals("gas",
+            load(input).behavior().automation().ports().getFirst().group());
+        assertThrows(IllegalArgumentException.class,
+            () -> load(input.replace("mode='input'", "mode='output'")));
     }
 
     @Test

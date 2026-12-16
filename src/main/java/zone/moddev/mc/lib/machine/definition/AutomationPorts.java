@@ -1,8 +1,12 @@
 package zone.moddev.mc.lib.machine.definition;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
+import zone.moddev.mc.lib.api.automation.ResourceGroup;
+import zone.moddev.mc.lib.api.automation.ResourceType;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
 import zone.moddev.mc.lib.machine.presentation.VisualCondition;
@@ -29,6 +33,35 @@ public record AutomationPorts(boolean explicitController, List<Port> ports) {
         }
     }
 
+    private static final java.util.Map<ResourceType<?>, Function<MachineDefinition, ? extends List<? extends ResourceGroup<?>>>> SOURCES = new java.util.LinkedHashMap<>();
+
+    /**
+     * Loader-side descriptions installed by the platform's capability adapters.
+     */
+    public static synchronized <T> void registerGroups(ResourceType<T> type,
+        Function<MachineDefinition, List<ResourceGroup<T>>> factory) {
+        if (type == ResourceType.ITEMS || type == ResourceType.FLUIDS
+            || type == ResourceType.ENERGY || SOURCES.putIfAbsent(type,
+                java.util.Objects.requireNonNull(factory)) != null)
+            throw new IllegalArgumentException(
+                "Duplicate machine port type " + type.id());
+    }
+
+    public static List<ResourceGroup<?>> customGroups(
+        MachineDefinition definition) {
+        var result = new ArrayList<ResourceGroup<?>>();
+        for (var entry : SOURCES.entrySet()) {
+            for (var group : entry.getValue().apply(definition)) {
+                if (group.type() != entry.getKey()
+                    || !group.endpoint().isEmpty())
+                    throw new IllegalArgumentException(
+                        "Invalid machine port source " + group.id());
+                result.add(group);
+            }
+        }
+        return List.copyOf(result);
+    }
+
     public void validate(MachineDefinition definition,
         java.util.Map<String, Object> defaults) {
         if (!declared())
@@ -43,6 +76,18 @@ public record AutomationPorts(boolean explicitController, List<Port> ports) {
                     available.put(group.id(), group.mode());
         if (definition.power() != null)
             available.put("energy", IoMode.INPUT);
+        int implicit = explicitController ? 0 : available.size();
+        for (var group : customGroups(definition)) {
+            String id = group.id();
+            if (id.equals("energy")
+                || definition.groups().stream().anyMatch(g -> g.id().equals(id))
+                || definition.fluids() != null && definition.fluids().groups()
+                    .stream().anyMatch(g -> g.id().equals(id))
+                || definition.ghosts().stream().anyMatch(g -> g.id().equals(id))
+                || available.putIfAbsent(id, group.supported()) != null)
+                throw new IllegalArgumentException(
+                    "Conflicting custom port group " + id);
+        }
         var keys = new java.util.HashSet<String>();
         for (var port : ports) {
             var allowed = available.get(port.group());
@@ -59,7 +104,7 @@ public record AutomationPorts(boolean explicitController, List<Port> ports) {
                     "Duplicate port " + port.group());
             VisualCondition.compile(port.when(), defaults);
         }
-        if (ports.size() + (explicitController ? 0 : available.size()) > 256)
+        if (ports.size() + implicit > 256)
             throw new IllegalArgumentException("Too many automation ports");
     }
 
