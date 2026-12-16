@@ -96,7 +96,7 @@ public final class MMDWrenchItem extends Item implements BlockItemInteraction {
                     return;
             }
             case ROTATE -> {
-                if (WrenchActions.rotate(machine))
+                if (WrenchActions.rotate(machine, player))
                     return;
             }
             case COPY -> {

@@ -93,7 +93,11 @@ public final class MachinePackageItem extends Item {
             data.getCompound("state"));
         var block = state.getBlock();
         if (state.isAir() || !block.isEnabled(level.enabledFeatures())
-            || block.getStateForPlacement(context) == null
+            || (block instanceof DefinedMachineBlock defined
+                && !defined.extensions.isEmpty()
+                    ? !MachineExtensions.fits(level, pos, state,
+                        context.getPlayer())
+                    : block.getStateForPlacement(context) == null)
             || !state.canSurvive(level, pos)
             || !level.isUnobstructed(state, pos, CollisionContext.empty()))
             return InteractionResult.FAIL;
@@ -114,6 +118,12 @@ public final class MachinePackageItem extends Item {
         // to the placement event. A denied or failed restore cannot spill a
         // second copy.
         var snapshot = BlockSnapshot.create(level.dimension(), level, pos);
+        var snapshots = new java.util.ArrayList<BlockSnapshot>();
+        snapshots.add(snapshot);
+        for (var part : MachineExtensions.parts(state, pos))
+            if (part.clear(level))
+                snapshots.add(
+                    BlockSnapshot.create(level.dimension(), level, part.pos()));
         boolean capture = level.captureBlockSnapshots;
         boolean committed = false;
         level.captureBlockSnapshots = false;
@@ -125,8 +135,15 @@ public final class MachinePackageItem extends Item {
                     || host.multiblock() != null || host.onlyOpCanSetNbt()
                     || !type.equals(BuiltInRegistries.BLOCK_ENTITY_TYPE
                         .getKey(host.getType()))
-                    || EventHooks.onBlockPlace(player, snapshot,
-                        context.getClickedFace())
+                    || !MachineExtensions.install(level, pos, state)
+                    || (snapshots.size() == 1
+                        ? EventHooks.onBlockPlace(player, snapshot,
+                            context.getClickedFace())
+                        : EventHooks.onMultiBlockPlace(player, snapshots,
+                            context.getClickedFace()))
+                    || MachineExtensions.parts(state, pos).stream()
+                        .anyMatch(p -> p.spec().requiredForPlacement()
+                            && !p.present(level))
                     || level.getBlockEntity(pos) != host
                     || player.getItemInHand(context.getHand()) != stack
                     || !state.canSurvive(level, pos))

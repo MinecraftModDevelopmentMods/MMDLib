@@ -34,6 +34,8 @@ public final class WrenchActions {
             .isCanceled() || level.getBlockEntity(pos) != machine
             || level.getBlockState(pos) != state)
             return false;
+        if (!MachineExtensions.editable(level, state, pos, player))
+            return false;
         var packed = MachinePackageItem.pack(machine, level.registryAccess());
         if (packed.isEmpty() || !machine.removeForPackaging())
             return false;
@@ -41,6 +43,9 @@ public final class WrenchActions {
         return true;
     }
     public static boolean rotate(BaseMachine machine) {
+        return rotate(machine, null);
+    }
+    public static boolean rotate(BaseMachine machine, ServerPlayer player) {
         var level = machine.getLevel();
         var pos = machine.getBlockPos();
         if (level == null || level.isClientSide()
@@ -64,7 +69,8 @@ public final class WrenchActions {
                 }
             }
         }
-        if (next == state || !level.setBlock(pos, next, Block.UPDATE_ALL))
+        if (next == state
+            || !MachineExtensions.rotate(level, pos, state, next, player))
             return false;
         level.invalidateCapabilities(pos);
         machine.setChanged();

@@ -1,15 +1,22 @@
 package zone.moddev.mc.lib.machine.neoforge;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
+
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.EventHooks;
 
 import zone.moddev.mc.lib.machine.definition.MachineExtension;
 
@@ -91,6 +98,85 @@ final class MachineExtensions {
                 for (var part : placed)
                     if (part.present(level))
                         level.removeBlock(part.pos, false);
+        }
+    }
+
+    static boolean editable(Level level, BlockState state, BlockPos origin,
+        Player player) {
+        for (var part : parts(state, origin)) {
+            if (!level.hasChunkAt(part.pos))
+                return false;
+            if (part.present(level) && player != null
+                && !level.mayInteract(player, part.pos))
+                return false;
+        }
+        return true;
+    }
+
+    static boolean rotate(Level level, BlockPos origin, BlockState before,
+        BlockState after, ServerPlayer player) {
+        var old = parts(before, origin);
+        if (old.isEmpty())
+            return level.setBlock(origin, after, Block.UPDATE_ALL);
+        if (!editable(level, before, origin, player)
+            || level.restoringBlockSnapshots || level.captureBlockSnapshots)
+            return false;
+        var original = new LinkedHashMap<BlockPos, BlockState>();
+        var next = new LinkedHashMap<BlockPos, BlockState>();
+        for (var part : old)
+            if (part.present(level)) {
+                original.put(part.pos, part.state);
+                next.put(part.pos, Blocks.AIR.defaultBlockState());
+            }
+        for (var part : parts(after, origin)) {
+            var pos = part.pos;
+            if (!level.hasChunkAt(pos) || level.isOutsideBuildHeight(pos)
+                || !level.getWorldBorder().isWithinBounds(pos)
+                || player != null && !level.mayInteract(player, pos))
+                return false;
+            if (!original.containsKey(pos) && !level.isEmptyBlock(pos)) {
+                if (part.spec.requiredForPlacement())
+                    return false;
+                continue;
+            }
+            if (!part.present(level) && !level.isUnobstructed(part.state, pos,
+                CollisionContext.empty()))
+                return false;
+            original.putIfAbsent(pos, level.getBlockState(pos));
+            next.put(pos, part.state);
+        }
+        next.entrySet().removeIf(e -> original.get(e.getKey()) == e.getValue());
+        var snapshots = new ArrayList<BlockSnapshot>();
+        var applied = new ArrayList<BlockPos>();
+        boolean committed = false;
+        try {
+            for (var pos : next.keySet()) {
+                if (level.getBlockState(pos) != original.get(pos))
+                    return false;
+                snapshots
+                    .add(BlockSnapshot.create(level.dimension(), level, pos));
+                if (!level.setBlock(pos, next.get(pos), Block.UPDATE_CLIENTS))
+                    return false;
+                applied.add(pos);
+            }
+            if (player != null && !snapshots.isEmpty() && EventHooks
+                .onMultiBlockPlace(player, snapshots, Direction.UP))
+                return false;
+            if (level.getBlockState(origin) != before
+                || next.entrySet().stream().anyMatch(
+                    e -> level.getBlockState(e.getKey()) != e.getValue()))
+                return false;
+            committed = level.setBlock(origin, after, Block.UPDATE_ALL);
+            if (committed)
+                for (var pos : applied)
+                    level.updateNeighborsAt(pos, next.get(pos).getBlock());
+            return committed;
+        } finally {
+            if (!committed)
+                for (var pos : applied.reversed())
+                    if (level.getBlockState(pos) == next.get(pos))
+                        level.setBlock(pos, original.get(pos),
+                            Block.UPDATE_ALL);
         }
     }
 
