@@ -9,6 +9,7 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 
@@ -24,6 +25,8 @@ import zone.moddev.mc.lib.api.capabilities.SideConfig;
 import zone.moddev.mc.lib.machine.definition.AutomationPorts.Port;
 import zone.moddev.mc.lib.machine.definition.MachineDefinition;
 import zone.moddev.mc.lib.machine.definition.MachineExtension;
+import zone.moddev.mc.lib.machine.presentation.VisualCondition;
+import zone.moddev.mc.lib.machine.presentation.VisualVariables;
 
 /** Maps a physical access point to the owning controller's named resources. */
 public final class MachinePorts {
@@ -31,6 +34,69 @@ public final class MachinePorts {
     private final Map<String, Port> rules = new LinkedHashMap<>();
     private final Map<String, MachineExtension> extensions = new LinkedHashMap<>();
     private AutomationInventory inventory;
+    private final Map<String, Long> revisions = new LinkedHashMap<>();
+    private final Map<String, Boolean> enabled = new LinkedHashMap<>();
+
+    void watch(java.util.function.Supplier<VisualVariables> source) {
+        for (var rule : rules.values()) {
+            if (rule.when().equals("true"))
+                continue;
+            var variables = source.get();
+            var condition = VisualCondition.compile(rule.when(),
+                variables.defaults());
+            variables.subscribe(condition.variables(),
+                key -> host.requests.schedule());
+        }
+    }
+
+    void revoke(String endpoint) {
+        for (var entry : rules.entrySet())
+            if (entry.getValue().endpoint().equals(endpoint))
+                revisions.merge(entry.getKey(), 1L, Long::sum);
+    }
+
+    void refresh() {
+        if (inventory == null)
+            return;
+        var level = host.getLevel();
+        var changed = new java.util.HashSet<BlockPos>();
+        for (var group : inventory.groups()) {
+            boolean next = active(rules.get(group.id()));
+            var before = enabled.put(group.id(), next);
+            if (before == null || before != next) {
+                if (!next)
+                    revisions.merge(group.id(), 1L, Long::sum);
+                changed.add(group.origin(host.getBlockPos()));
+            }
+        }
+        if (!changed.isEmpty()) {
+            for (var pos : changed) {
+                if (!level.hasChunkAt(pos))
+                    continue;
+                level.invalidateCapabilities(pos);
+                level.updateNeighborsAt(pos,
+                    level.getBlockState(pos).getBlock());
+            }
+            FeatureSync.send(host);
+        }
+    }
+
+    void saveClient(CompoundTag tag) {
+        if (inventory == null)
+            return;
+        var state = new CompoundTag();
+        for (var group : inventory.groups())
+            state.putBoolean(group.id(), group.available());
+        tag.put("active_ports", state);
+    }
+
+    void loadClient(CompoundTag tag) {
+        if (inventory == null)
+            return;
+        var state = tag.getCompound("active_ports");
+        for (var group : inventory.groups())
+            enabled.put(group.id(), state.getBoolean(group.id()));
+    }
 
     MachinePorts(DefinedMachineEntity host) {
         this.host = host;
@@ -123,7 +189,11 @@ public final class MachinePorts {
 
     private boolean active(Port port) {
         var level = host.getLevel();
+        if (level != null && level.isClientSide)
+            return enabled.getOrDefault(key(port), false);
         return level != null && !host.isRemoved()
+            && (port.when().equals("true")
+                || host.features.condition(port.when()))
             && level.hasChunkAt(host.getBlockPos())
             && level.getBlockEntity(host.getBlockPos()) == host
             && (port.endpoint().isEmpty()
@@ -149,13 +219,17 @@ public final class MachinePorts {
         return inventory = new AutomationInventory(host, groups);
     }
 
+    private static String key(Port port) {
+        if (port.endpoint().isEmpty())
+            return port.group();
+        return "port_" + java.util.UUID
+            .nameUUIDFromBytes((port.endpoint() + "/" + port.group())
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     private <T> ResourceGroup<T> bind(ResourceGroup<T> source, Port port) {
-        String id = source.id();
+        String id = key(port);
         var extension = extensions.get(port.endpoint());
-        if (extension != null)
-            id = "port_" + java.util.UUID
-                .nameUUIDFromBytes((port.endpoint() + "/" + source.id())
-                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         if (rules.putIfAbsent(id, port) != null)
             throw new IllegalArgumentException("Duplicate port " + id);
         var mode = port.mode() == null ? source.supported() : port.mode();
@@ -187,7 +261,11 @@ public final class MachinePorts {
             .acceptsResource(index, stack);
         var members = group.members();
         var mode = group.supported();
-        java.util.function.BooleanSupplier valid = () -> active(port)
+        long revision = revisions.getOrDefault(group.id(), 0L);
+        var origin = group.origin(host.getBlockPos());
+        java.util.function.BooleanSupplier valid = () -> revision == revisions
+            .getOrDefault(group.id(), 0L)
+            && origin.equals(group.origin(host.getBlockPos())) && active(port)
             && group.mode(side) != IoMode.DISABLED;
         if (group.type() == ResourceType.ITEMS) {
             var handler = host.items.inventory(group.inventory())

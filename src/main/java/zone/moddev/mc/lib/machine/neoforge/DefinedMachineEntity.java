@@ -419,6 +419,7 @@ public class DefinedMachineEntity extends BaseMachine
             return graph[0];
         };
         features.bindVisualVariables(sharedVariables);
+        ports.watch(sharedVariables);
         if (definition.behavior().extensions().stream()
             .anyMatch(e -> e.when() != null))
             requests.bind(definition.behavior().extensions(),
@@ -656,7 +657,8 @@ public class DefinedMachineEntity extends BaseMachine
     public void onLoad() {
         super.onLoad();
         if (level != null && !level.isClientSide
-            && !definition.behavior().extensions().isEmpty())
+            && (!definition.behavior().extensions().isEmpty()
+                || definition.behavior().automation().declared()))
             level.scheduleTick(worldPosition, getBlockState().getBlock(), 1);
         if (level != null && !level.isClientSide)
             previews.replaceAll((slot, previous) -> items.getStackInSlot(slot)
@@ -722,6 +724,7 @@ public class DefinedMachineEntity extends BaseMachine
     @Override
     protected void saveClientData(CompoundTag tag,
         net.minecraft.core.HolderLookup.Provider registries) {
+        ports.saveClient(tag);
         requests.writeClient(tag);
         tag.put("visuals", visuals.write());
         for (int slot : previews.keySet())
@@ -734,6 +737,7 @@ public class DefinedMachineEntity extends BaseMachine
     protected void loadClientData(CompoundTag tag,
         net.minecraft.core.HolderLookup.Provider registries) {
         shapes.refresh();
+        ports.loadClient(tag);
         requests.readClient(tag);
         visuals.read(tag.getCompound("visuals"), this);
         previews.replaceAll((slot, old) -> ItemStack.parseOptional(registries,

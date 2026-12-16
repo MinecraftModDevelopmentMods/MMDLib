@@ -119,6 +119,7 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
                     return;
                 machine.requests.publish();
             }
+            machine.ports.refresh();
             machine.flushVisuals();
         }
     }
@@ -255,8 +256,12 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
             MachineExtensions.install(level, pos, state,
                 MachineExtensions.parts(state, pos).stream()
                     .filter(part -> part.spec().when() == null).toList());
-        if (level.getBlockEntity(pos) instanceof DefinedMachineEntity host)
+        if (level.getBlockEntity(pos) instanceof DefinedMachineEntity host) {
             host.completePlacement();
+            if (state.is(previous.getBlock()) && state != previous
+                && host.definition.behavior().automation().declared())
+                host.requests.schedule();
+        }
     }
 
     @Override

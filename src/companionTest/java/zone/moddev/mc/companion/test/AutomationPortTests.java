@@ -94,13 +94,20 @@ public final class AutomationPortTests {
         var fixed = port.groups().get(1);
         h.assertTrue(!fixed.cycle(RelativeFace.TOP, IoMode.INPUT, false),
             "Fixed access cannot be edited");
-        var fluid = level.getCapability(Capabilities.FluidHandler.BLOCK,
-            pos.above(), Direction.UP);
+        var fluids = Capabilities.FluidHandler.BLOCK;
+        h.assertTrue(
+            level.getCapability(fluids, pos.above(), Direction.UP) == null,
+            "Water port starts closed");
         var energy = level.getCapability(Capabilities.EnergyStorage.BLOCK,
             pos.above(), null);
-        h.assertTrue(
-            fluid.getTanks() == 1 && energy.receiveEnergy(50, false) == 50,
-            "Tank subsets and explicit unsided energy work independently");
+        h.assertTrue(energy.receiveEnergy(50, false) == 50,
+            "Explicit unsided energy port");
+        var fluid = level.getCapability(fluids, pos.above(), Direction.UP);
+        h.assertTrue(fluid.getTanks() == 1,
+            "Activation exposes only the water tank");
+        port.owner().energy.setStored(0);
+        h.assertTrue(fluid.getTanks() == 0,
+            "Disabled port revokes retained tank access");
         level.removeBlock(pos.above(), false);
         h.assertTrue(
             !input.insertItem(0, stone, false).isEmpty()

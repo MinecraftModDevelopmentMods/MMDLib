@@ -91,9 +91,13 @@ public final class MachineExtensionBlock extends Block {
             && !next.is(this)) {
             var base = controllerPos(state, pos);
             if (level.hasChunkAt(base)
-                && belongsTo(state, level.getBlockState(base)))
+                && belongsTo(state, level.getBlockState(base))) {
+                if (level
+                    .getBlockEntity(base) instanceof DefinedMachineEntity owner)
+                    owner.ports.revoke(spec.id());
                 level.scheduleTick(base, level.getBlockState(base).getBlock(),
                     1);
+            }
         }
         super.onRemove(state, level, pos, next, moving);
     }

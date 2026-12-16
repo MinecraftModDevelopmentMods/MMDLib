@@ -11,7 +11,7 @@
       <automation>
         <port group="cargo" sides="top left" mode="input"/>
         <port group="extra" sides="top" mode="input" configurable="false" addons="false"/>
-        <port group="water" sides="top" mode="input"/>
+        <port group="water" sides="top" mode="input" when="$energy.energy.stored &gt; 0"/>
         <port group="energy" sides="back" unsided="true"/>
       </automation>
     </extension>
