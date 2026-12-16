@@ -4,7 +4,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -63,6 +66,42 @@ public final class MachineExtensionBlock extends Block {
     public BlockState oriented(Direction facing) {
         return defaultBlockState().setValue(BlockStateProperties.FACING,
             spec.facing(facing));
+    }
+
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos,
+        BlockState next, boolean moving) {
+        if (!level.isClientSide && !level.restoringBlockSnapshots
+            && spec.autoRepair() && !next.is(this)) {
+            var base = controllerPos(state, pos);
+            if (level.hasChunkAt(base)
+                && belongsTo(state, level.getBlockState(base)))
+                level.scheduleTick(base, level.getBlockState(base).getBlock(),
+                    1);
+        }
+        super.onRemove(state, level, pos, next, moving);
+    }
+
+    // A horizontal extension can be unloaded when the controller is removed.
+    @Override
+    protected void onPlace(BlockState state, Level level, BlockPos pos,
+        BlockState old, boolean moving) {
+        super.onPlace(state, level, pos, old, moving);
+        var base = controllerPos(state, pos);
+        if (!level.isClientSide && (base.getX() >> 4 != pos.getX() >> 4
+            || base.getZ() >> 4 != pos.getZ() >> 4))
+            level.scheduleTick(pos, this, 100);
+    }
+
+    @Override
+    protected void tick(BlockState state, ServerLevel level, BlockPos pos,
+        RandomSource random) {
+        var base = controllerPos(state, pos);
+        if (level.hasChunkAt(base)
+            && !belongsTo(state, level.getBlockState(base)))
+            level.removeBlock(pos, false);
+        else
+            level.scheduleTick(pos, this, 100);
     }
 
     public MachineExtension spec() {

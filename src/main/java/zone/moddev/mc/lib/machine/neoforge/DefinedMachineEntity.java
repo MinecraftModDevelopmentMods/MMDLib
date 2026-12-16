@@ -555,6 +555,9 @@ public class DefinedMachineEntity extends BaseMachine
     @Override
     public void onLoad() {
         super.onLoad();
+        if (level != null && !level.isClientSide
+            && !definition.behavior().extensions().isEmpty())
+            level.scheduleTick(worldPosition, getBlockState().getBlock(), 1);
         var display = definition.behavior().itemDisplay();
         if (level != null && !level.isClientSide && display != null
             && display.slot() >= 0)
