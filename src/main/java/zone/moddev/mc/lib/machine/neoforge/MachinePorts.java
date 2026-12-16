@@ -115,7 +115,8 @@ public final class MachinePorts {
     static void register(RegisterCapabilitiesEvent event,
         MachineDefinition machine) {
         var blocks = new ArrayList<Block>();
-        blocks.add(BuiltInRegistries.BLOCK.get(machine.id()));
+        if (machine.behavior().automation().explicitController())
+            blocks.add(BuiltInRegistries.BLOCK.get(machine.id()));
         for (var spec : machine.behavior().extensions())
             if (machine.behavior().automation().ports().stream()
                 .anyMatch(p -> spec.id().equals(p.endpoint())))
@@ -180,6 +181,29 @@ public final class MachinePorts {
             || host.isRemoved() || host.ports.inventory == null)
             return null;
         return new Access(host, endpoint);
+    }
+
+    // Legacy controller handlers preserve every physical index. Port-local
+    // filters
+    // must not be installed on the shared store where they would affect
+    // extensions.
+    boolean acceptsItem(int slot, Object value) {
+        if (inventory == null)
+            return true;
+        var address = host.items.address(slot);
+        int group = inventory.index(address.inventory());
+        return group >= 0 && inventory.acceptsResource(group, value);
+    }
+
+    boolean acceptsFluid(int tank, Object value) {
+        if (inventory == null)
+            return true;
+        for (var group : inventory.groups())
+            if (group.endpoint().isEmpty()
+                && group.type() == ResourceType.FLUIDS && group.contains(tank))
+                return inventory.acceptsResource(inventory.index(group.id()),
+                    value);
+        return false;
     }
 
     private static <T> T lookup(Level level, BlockPos pos, Direction side,

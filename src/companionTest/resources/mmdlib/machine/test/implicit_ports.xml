@@ -1,0 +1,11 @@
+<machine xmlns="https://moddev.zone/mmdlib/machine" version="1"
+         extends="mmdlib_companion:battery_workshop" name="Workshop with a dock">
+  <extensions>
+    <extension id="dock" offset="0 1 0">
+      <appearance model="minecraft:block/iron_block"/>
+      <automation>
+        <port group="left_output" sides="top"/>
+      </automation>
+    </extension>
+  </extensions>
+</machine>

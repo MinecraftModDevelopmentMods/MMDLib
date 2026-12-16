@@ -35,6 +35,40 @@ public final class AutomationPortTests {
     }
 
     @GameTest(template = "empty")
+    public static void dockDoesNotRenumberControllerSlots(GameTestHelper h) {
+        var host = PortingHooksTests.place(h, "test/implicit_ports");
+        var level = h.getLevel();
+        var pos = host.getBlockPos();
+        var cap = Capabilities.ItemHandler.BLOCK;
+        var inventory = host.resources.automation();
+        int left = inventory.index("left_output");
+        host.items.inventory("left_output").setStackInSlot(0,
+            new ItemStack(Items.DIAMOND));
+        host.items.inventory("right_output").setStackInSlot(0,
+            new ItemStack(Items.COAL));
+        var before = level.getCapability(cap, pos, Direction.NORTH);
+        inventory.group(left).sides().set(RelativeFace.FRONT, IoMode.DISABLED);
+        var after = level.getCapability(cap, pos, Direction.NORTH);
+        h.assertTrue(
+            after.getSlots() == host.items.getSlots()
+                && before.getSlots() == after.getSlots()
+                && after.extractItem(1, 1, true).isEmpty()
+                && after.extractItem(3, 1, true).is(Items.COAL),
+            "Disabling a face never shifts a later output");
+        var filter = new ItemStack(BuiltInRegistries.ITEM
+            .get(ResourceLocation.parse("mmdlib:basic_item_filter")));
+        inventory.slots().setStackInSlot(AutomationInventory.addonSlot(left, 0),
+            filter);
+        h.assertTrue(
+            level.getCapability(cap, pos, null).extractItem(1, 1, true)
+                .isEmpty()
+                && level.getCapability(cap, pos.above(), Direction.UP)
+                    .extractItem(0, 1, true).is(Items.DIAMOND),
+            "Only the controller sees its empty whitelist");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void portSettingsSurvivePackagingAndPullFromExtension(
         GameTestHelper h) {
         var pos = place(h);

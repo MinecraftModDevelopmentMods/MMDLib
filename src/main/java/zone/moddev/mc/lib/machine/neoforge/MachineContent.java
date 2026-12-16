@@ -305,22 +305,26 @@ public final class MachineContent {
             var machine = definitions.get(entry.getKey());
             if (machine.behavior().automation().declared()) {
                 MachinePorts.register(event, machine);
-                continue;
+                if (machine.behavior().automation().explicitController())
+                    continue;
             }
             // Manual component sockets remain available to menus, not pipes.
             if (definitions.get(entry.getKey()).slots().stream().anyMatch(
                 slot -> slot.role().canInsert() || slot.role().canExtract()))
                 event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, type,
-                    (entity,
-                        side) -> entity.items.view(index -> entity.resources
-                            .automation().mode(ResourceType.ITEMS,
-                                entity.items.address(index).inventory(),
-                                entity.items.address(index).slot(), side)));
+                    (entity, side) -> entity.items.view(
+                        index -> entity.resources.automation().mode(
+                            ResourceType.ITEMS,
+                            entity.items.address(index).inventory(),
+                            entity.items.address(index).slot(), side),
+                        entity.ports::acceptsItem));
             event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, type,
                 (entity, side) -> entity.fluids.getTanks() == 0
                     ? null
-                    : entity.fluids.view(index -> entity.resources.automation()
-                        .mode(ResourceType.FLUIDS, index, side)));
+                    : entity.fluids.view(
+                        index -> entity.resources.automation()
+                            .mode(ResourceType.FLUIDS, index, side),
+                        entity.ports::acceptsFluid));
             event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, type,
                 DefinedMachineEntity::energyCapability);
         }
