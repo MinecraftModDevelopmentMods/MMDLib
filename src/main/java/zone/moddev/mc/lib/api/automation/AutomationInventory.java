@@ -178,6 +178,24 @@ public final class AutomationInventory {
         return ids.getOrDefault(id, -1);
     }
 
+    /** Prefer the clicked block, then the remembered group if it still fits. */
+    public int groupAt(BlockPos anchor, int preferred) {
+        int first = -1;
+        for (int i = 0; i < groups.size(); i++) {
+            if (!groups.get(i).origin(owner.getBlockPos()).equals(anchor))
+                continue;
+            if (i == preferred)
+                return i;
+            if (first < 0)
+                first = i;
+        }
+        if (first >= 0)
+            return first;
+        return preferred >= 0 && preferred < groups.size()
+            ? preferred
+            : groups.isEmpty() ? -1 : 0;
+    }
+
     public ItemInventories slots() {
         return slots;
     }

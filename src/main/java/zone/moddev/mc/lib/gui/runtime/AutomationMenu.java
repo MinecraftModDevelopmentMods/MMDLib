@@ -103,14 +103,7 @@ public final class AutomationMenu implements AddonSession,
         this.inventoryFactory = Objects.requireNonNull(inventoryFactory);
         this.menu = menu;
         this.inventory = inventory;
-        var controller = menu.blockEntity.getBlockPos();
-        for (int i = 0; i < inventory.groups().size(); i++) {
-            if (inventory.group(i).origin(controller)
-                .equals(menu.interactionAnchor())) {
-                selected = i;
-                break;
-            }
-        }
+        selected = inventory.groupAt(menu.interactionAnchor(), -1);
         this.owner = owner;
         this.client = client;
         addons = !(menu.blockEntity instanceof ScreenHost host)
@@ -227,6 +220,10 @@ public final class AutomationMenu implements AddonSession,
 
     public boolean addonsEnabled() {
         return addons && inventory.group(selected).addonsEnabled();
+    }
+
+    public int restoredGroup(String id) {
+        return inventory.groupAt(menu.interactionAnchor(), inventory.index(id));
     }
 
     public int selected() {

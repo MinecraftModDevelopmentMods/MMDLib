@@ -432,11 +432,7 @@ public final class SideConfigDrawer extends Drawer {
     public boolean restore(Selection selection) {
         if (pending())
             return false;
-        int group = model.inventory.index(selection.key());
-        var initial = model.inventory.group(model.selected()).endpoint();
-        if (group < 0 || !initial.isEmpty()
-            && !initial.equals(model.inventory.group(group).endpoint()))
-            group = model.selected();
+        int group = model.restoredGroup(selection.key());
         if (!model.send("select", group, -1, "", 0, ""))
             return false;
         activated();

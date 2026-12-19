@@ -37,6 +37,23 @@ public final class AutomationPortTests {
     }
 
     @GameTest(template = "empty")
+    public static void drawerPrefersClickedBlockOverMemory(GameTestHelper h) {
+        var pos = place(h);
+        var hopper = MachinePorts.at(h.getLevel(), pos.above());
+        var inventory = hopper.inventory();
+        int extension = inventory.index(hopper.groups().getFirst().id());
+        int controller = inventory.index("cargo");
+        h.assertTrue(
+            inventory.groupAt(pos, extension) == controller
+                && inventory.groupAt(pos.above(), controller) == extension
+                && inventory.groupAt(pos, inventory.index("extra")) == inventory
+                    .index("extra")
+                && inventory.groupAt(pos.below(), extension) == extension,
+            "Remember the group only when compatible with the clicked endpoint");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void repairedPortReplacesCachedHandler(GameTestHelper h) {
         var level = h.getLevel();
         var pos = place(h);
