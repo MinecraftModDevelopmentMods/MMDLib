@@ -25,6 +25,7 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
  * Share one instance per effect. Register participating blocks once per server
  * tick. Matching is local to this instance, level and key. Each live target
  * receives all covering sources (possibly none), then live sources finish.
+ * Registrations during or after dispatch are ignored for the rest of that tick.
  * Callbacks and their validity checks are only for use during this dispatch.
  */
 @EventBusSubscriber(modid = "mmdlib")
@@ -43,9 +44,36 @@ public final class AreaEffect<K, V> {
     static final class Frame {
         private final Map<AreaEffect<?, ?>, Map<?, ? extends Group<?>>> effects = new IdentityHashMap<>();
 
+        private int tick;
+        private boolean closed;
+
+        Frame at(int currentTick) {
+            if (tick != currentTick) {
+                effects.clear();
+                tick = currentTick;
+                closed = false;
+            }
+            return this;
+        }
+
+        void finish() {
+            if (closed)
+                return;
+            closed = true;
+            try {
+                for (var groups : effects.values())
+                    for (var group : groups.values())
+                        group.dispatch();
+            } finally {
+                effects.clear();
+            }
+        }
+
         // Each instance uniquely determines both type arguments of its groups.
         @SuppressWarnings("unchecked")
         <K, V> Group<V> group(AreaEffect<K, V> effect, K key) {
+            if (closed)
+                return null;
             var groups = (Map<K, Group<V>>) effects.computeIfAbsent(effect,
                 unused -> new HashMap<K, Group<V>>());
             return groups.computeIfAbsent(key, unused -> new Group<>());
@@ -115,8 +143,9 @@ public final class AreaEffect<K, V> {
         BooleanSupplier enabled, Consumer<Source<V>> finish) {
         if (!(host.getLevel() instanceof ServerLevel level))
             return;
-        var group = FRAMES.computeIfAbsent(level, unused -> new Frame())
-            .group(this, key);
+        var group = frame(level).group(this, key);
+        if (group == null)
+            return;
         var source = new Source<>(host, bounds, value,
             active(level, host, enabled));
         group.sources.add(source);
@@ -135,8 +164,9 @@ public final class AreaEffect<K, V> {
         BiConsumer<List<Source<V>>, BooleanSupplier> apply) {
         if (!(host.getLevel() instanceof ServerLevel level))
             return;
-        var group = FRAMES.computeIfAbsent(level, unused -> new Frame())
-            .group(this, key);
+        var group = frame(level).group(this, key);
+        if (group == null)
+            return;
         group.target(host.getBlockPos(), active(level, host, enabled), apply);
     }
 
@@ -146,6 +176,11 @@ public final class AreaEffect<K, V> {
             && level.hasChunkAt(host.getBlockPos())
             && level.getBlockEntity(host.getBlockPos()) == host
             && enabled.getAsBoolean();
+    }
+
+    private static Frame frame(ServerLevel level) {
+        return FRAMES.computeIfAbsent(level, unused -> new Frame())
+            .at(level.getServer().getTickCount());
     }
 
     @SubscribeEvent
@@ -158,11 +193,6 @@ public final class AreaEffect<K, V> {
     public static void finishTick(LevelTickEvent.Post event) {
         if (!(event.getLevel() instanceof ServerLevel level))
             return;
-        var frame = FRAMES.remove(level);
-        if (frame == null)
-            return;
-        for (var groups : frame.effects.values())
-            for (var group : groups.values())
-                group.dispatch();
+        frame(level).finish();
     }
 }

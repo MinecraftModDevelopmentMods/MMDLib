@@ -2,6 +2,7 @@ package zone.moddev.mc.lib.api.automation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -12,6 +13,25 @@ import net.minecraft.world.phys.AABB;
 import org.junit.jupiter.api.Test;
 
 class AreaEffectTest {
+    @Test
+    void callbacksAndLateRegistrationsCannotLeakAcrossTicks() {
+        var frame = new AreaEffect.Frame();
+        var heat = new AreaEffect<String, Integer>();
+        var calls = new ArrayList<Integer>();
+        frame.at(1).group(heat, "a").completions.add(() -> {
+            calls.add(1);
+            assertNull(frame.at(1).group(heat, "a"));
+        });
+        frame.at(1).finish();
+        assertNull(frame.at(1).group(heat, "b"));
+        frame.at(1).finish();
+        // A skipped post event must also discard unfinished work.
+        frame.at(2).group(heat, "a").completions.add(() -> calls.add(2));
+        frame.at(3).group(heat, "a").completions.add(() -> calls.add(3));
+        frame.at(3).finish();
+        assertEquals(List.of(1, 3), calls);
+    }
+
     @Test
     void matchesOnlyLiveSourcesWithinTheirOwnBoundsAndGroup() {
         var frame = new AreaEffect.Frame();

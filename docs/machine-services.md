@@ -247,7 +247,8 @@ int sent = EnergyDistribution.distribute(List.of(port), budget, level.getGameTim
 Share one `AreaEffect<K, V>` instance per effect. The key groups compatible
 blocks and the value carries the effect's data. For example, a heater can offer
 a temperature increase to nearby incubators. Register each participating block
-once in its server tick.
+once in its server tick. Registrations during or after dispatch are ignored
+for the rest of that tick. Unfinished work expires when the tick changes.
 
 ```java
 static final AreaEffect<String, Integer> HEAT = new AreaEffect<>();
