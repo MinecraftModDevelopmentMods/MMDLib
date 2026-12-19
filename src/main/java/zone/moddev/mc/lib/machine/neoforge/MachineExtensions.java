@@ -3,6 +3,7 @@ package zone.moddev.mc.lib.machine.neoforge;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -139,6 +140,36 @@ final class MachineExtensions {
             .filter(p -> host.requests.active(p.spec)).toList();
     }
 
+    // The installed marker alone cannot distinguish an intact part from
+    // one broken during this activation. Inspect the old cells before moving.
+    static Set<String> broken(DefinedMachineEntity host) {
+        return broken(host, host.getBlockState(), host.getBlockPos());
+    }
+
+    private static Set<String> broken(DefinedMachineEntity host,
+        BlockState state, BlockPos origin) {
+        var missing = new java.util.HashSet<String>();
+        for (var part : parts(state, origin))
+            if (part.spec.when() != null
+                && !host.requests.shouldInstall(part.spec)
+                && host.requests.active(part.spec)
+                && !part.present(host.getLevel()))
+                missing.add(part.spec.id());
+        return missing;
+    }
+
+    static List<Part> moving(BlockState state, BlockPos pos,
+        DefinedMachineEntity host, Set<String> broken) {
+        var active = requested(state, pos, host);
+        if (broken.isEmpty())
+            return active;
+        return batches(active).stream()
+            .filter(batch -> batch.stream()
+                .noneMatch(p -> broken.contains(p.spec.id())
+                    && !host.requests.shouldInstall(p.spec)))
+            .flatMap(List::stream).toList();
+    }
+
     // A null plan means that placement is denied. Omit unavailable optional
     // groups.
     static List<Part> placement(Level level, List<Part> requested,
@@ -174,6 +205,10 @@ final class MachineExtensions {
             success = level.getBlockState(origin) == state
                 && footprint.stream().allMatch(
                     p -> !p.spec.requiredForPlacement() || p.present(level));
+            if (success && level
+                .getBlockEntity(origin) instanceof DefinedMachineEntity host)
+                for (var part : placed)
+                    host.requests.mark(part.spec, true);
             return success;
         } finally {
             if (!success)
@@ -216,7 +251,7 @@ final class MachineExtensions {
         if (!(level
             .getBlockEntity(origin) instanceof DefinedMachineEntity host))
             return false;
-        for (var batch : batches(requested(after, origin, host))) {
+        for (var batch : batches(moving(after, origin, host, broken(host)))) {
             boolean available = true;
             for (var part : batch) {
                 var pos = part.pos;
@@ -300,6 +335,10 @@ final class MachineExtensions {
         var moved = parts(before, origin).stream()
             .filter(p -> !next.contains(p) && p.present(level)).toList();
         // Wrench rotations have already replaced the old parts.
+        var missing = !moved.isEmpty() && level
+            .getBlockEntity(origin) instanceof DefinedMachineEntity owner
+                ? broken(owner, before, origin)
+                : Set.<String>of();
         clearOwned(level, moved);
         if (!moved.isEmpty() && level
             .getBlockEntity(origin) instanceof DefinedMachineEntity host) {
@@ -307,6 +346,8 @@ final class MachineExtensions {
                 if (level.getBlockState(origin) != after)
                     return;
                 if (host.requests.active(batch.getFirst().spec)
+                    && batch.stream()
+                        .noneMatch(p -> missing.contains(p.spec.id()))
                     && batch.stream().anyMatch(p -> moved.stream()
                         .anyMatch(old -> old.spec == p.spec)))
                     installBatch(level, origin, after, batch,

@@ -51,6 +51,13 @@ public final class MachinePackageItem extends Item {
         var payload = new CompoundTag();
         payload.put("state", NbtUtils.writeBlockState(state));
         payload.put("machine", machine.saveWithoutMetadata(registries).copy());
+        if (machine instanceof DefinedMachineEntity defined) {
+            var broken = new CompoundTag();
+            for (var id : MachineExtensions.broken(defined))
+                broken.putBoolean(id, true);
+            if (!broken.isEmpty())
+                payload.put("broken_extensions", broken);
+        }
         // Avoid producing an item that cannot be sent through vanilla's bounded
         // NBT reader.
         if (payload.sizeInBytes() > 1_000_000)
@@ -111,6 +118,7 @@ public final class MachinePackageItem extends Item {
         if (type == null || !BuiltInRegistries.BLOCK_ENTITY_TYPE
             .getOptional(type).filter(t -> t.isValid(state)).isPresent())
             return InteractionResult.FAIL;
+        var broken = data.getCompound("broken_extensions").getAllKeys();
         var requested = MachineExtensions.parts(state, pos);
         if (block instanceof DefinedMachineBlock machineBlock
             && machineBlock.extensions.stream()
@@ -125,7 +133,8 @@ public final class MachinePackageItem extends Item {
             try {
                 preview.loadWithComponents(data.getCompound("machine").copy(),
                     level.registryAccess());
-                requested = MachineExtensions.requested(state, pos, preview);
+                requested = MachineExtensions.moving(state, pos, preview,
+                    broken);
             } catch (RuntimeException failure) {
                 com.mojang.logging.LogUtils.getLogger()
                     .warn("Could not inspect packaged {}", type, failure);
@@ -179,7 +188,7 @@ public final class MachinePackageItem extends Item {
                 }
                 if (host instanceof DefinedMachineEntity restored
                     && !restored.definition.behavior().extensions().isEmpty()) {
-                    if (!MachineExtensions.requested(state, pos, restored)
+                    if (!MachineExtensions.moving(state, pos, restored, broken)
                         .equals(requested))
                         return InteractionResult.FAIL;
                     restored.requests.schedule();

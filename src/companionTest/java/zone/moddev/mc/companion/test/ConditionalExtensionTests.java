@@ -279,6 +279,56 @@ public final class ConditionalExtensionTests {
     }
 
     @GameTest(template = "empty")
+    public static void brokenMastStaysMissingAcrossMoves(GameTestHelper h) {
+        var machine = place(h);
+        var level = h.getLevel();
+        var pos = machine.getBlockPos();
+        var player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.setPos(Vec3.atCenterOf(pos.west(2)));
+        var hand = InteractionHand.MAIN_HAND;
+        var wrench = new ItemStack(MMDLib.MMD_WRENCH.get());
+        player.setItemInHand(hand, wrench);
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        machine.energy.setStored(300);
+        reconcile(h, machine);
+        level.removeBlock(pos.east().above(), false);
+        level.setBlockAndUpdate(pos.south(), Blocks.STONE.defaultBlockState());
+        h.assertTrue(WrenchActions.rotate(machine, player)
+            && !machine.hasExtension("shaft") && !machine.hasExtension("cap"),
+            "A broken group needs no clearance on rotation");
+        level.removeBlock(pos.south(), false);
+        reconcile(h, machine);
+        h.assertTrue(WrenchActions.pickup(machine, player, wrench),
+            "Pack machine");
+        var bag = player.getInventory();
+        var packed = bag.removeItemNoUpdate(bag.findSlotMatchingItem(bag.items
+            .stream()
+            .filter(
+                s -> s.is(BuiltInRegistries.ITEM.get(MachineContent.PACKAGE)))
+            .findFirst().orElseThrow()));
+        player.setItemInHand(hand, packed);
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos.below()), Direction.UP,
+            pos.below(), false);
+        h.assertTrue(
+            packed.useOn(new UseOnContext(player, hand, hit)).consumesAction(),
+            "Unpack machine");
+        var restored = (DefinedMachineEntity) level.getBlockEntity(pos);
+        reconcile(h, restored);
+        h.assertTrue(
+            !restored.hasExtension("shaft") && !restored.hasExtension("cap"),
+            "Unpacking does not repair the group");
+        restored.energy.setStored(0);
+        reconcile(h, restored);
+        restored.energy.setStored(300);
+        reconcile(h, restored);
+        h.assertTrue(
+            restored.hasExtension("shaft") && restored.hasExtension("cap"),
+            "A new activation installs the entire mast");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void mastWaitsForEveryCell(GameTestHelper h) {
         var machine = place(h);
         var level = h.getLevel();
