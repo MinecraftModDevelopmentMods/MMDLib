@@ -244,9 +244,16 @@ int sent = EnergyDistribution.distribute(List.of(port), budget, level.getGameTim
 
 ### Wireless links
 
-For direct buffer transfers call `WirelessGrid.register(host, channel, buffer,
-isSource, 16, 200, this::enabled)` once per participating server tick. Use the
-same channel key at both ends. MMDLib dispatches at the end of the level tick.
+For direct buffer transfers call the appropriate method once per participating
+server tick. Use the same channel key at both ends. MMDLib dispatches at the end
+of the level tick and returns rejected FE to the source buffer. The sender
+must persist any overflow if a callback filled that buffer during delivery.
+
+```java
+WirelessGrid.emit(host, channel, buffer, 16, 200, this::enabled,
+    excess -> automation.refund(buffer, excess));
+WirelessGrid.receive(host, channel, buffer, 16, 200, this::enabled);
+```
 
 Use `LinkedWirelessGrid` for sticky source selection and receiver telemetry.
 Keep a `LinkedWirelessGrid.Link` on each receiver. These are separate calls
