@@ -100,6 +100,7 @@ public final class MachineExtensionBlock extends Block {
             }
         }
         super.onRemove(state, level, pos, next, moving);
+        level.invalidateCapabilities(pos);
     }
 
     // A horizontal extension can be unloaded when the controller is removed.
@@ -107,6 +108,7 @@ public final class MachineExtensionBlock extends Block {
     protected void onPlace(BlockState state, Level level, BlockPos pos,
         BlockState old, boolean moving) {
         super.onPlace(state, level, pos, old, moving);
+        level.invalidateCapabilities(pos);
         var base = controllerPos(state, pos);
         if (!level.isClientSide && (base.getX() >> 4 != pos.getX() >> 4
             || base.getZ() >> 4 != pos.getZ() >> 4))

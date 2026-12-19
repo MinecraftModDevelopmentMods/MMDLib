@@ -11,6 +11,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 
+import net.neoforged.neoforge.capabilities.BlockCapabilityCache;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -33,6 +34,28 @@ public final class AutomationPortTests {
             .get(ResourceLocation.parse("mmdlib_companion:test/access_points"));
         h.getLevel().setBlockAndUpdate(pos, block.defaultBlockState());
         return pos;
+    }
+
+    @GameTest(template = "empty")
+    public static void repairedPortReplacesCachedHandler(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = place(h);
+        var state = level.getBlockState(pos);
+        state.tick(level, pos, level.random);
+        var cache = BlockCapabilityCache.create(Capabilities.ItemHandler.BLOCK,
+            level, pos.above(), Direction.UP);
+        var first = cache.getCapability();
+        h.assertTrue(first != null && first.getSlots() > 0, "Open hopper");
+        level.removeBlock(pos.above(), false);
+        h.assertTrue(cache.getCapability() == null, "Removal invalidates port");
+        state.tick(level, pos, level.random);
+        var repaired = cache.getCapability();
+        h.assertTrue(
+            repaired != null && repaired != first && repaired.getSlots() > 0
+                && !first.insertItem(0, new ItemStack(Items.STONE), true)
+                    .isEmpty(),
+            "Repair replaces the cached miss without reviving old access");
+        h.succeed();
     }
 
     @GameTest(template = "empty")
