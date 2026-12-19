@@ -131,10 +131,29 @@ var input = new ResourceGroup<>("input", Component.translatable("example.input")
     new SideConfig(IoMode.INPUT));
 input.bind(this::facing, side -> items.view(slot ->
     input.contains(slot) ? input.mode(side) : IoMode.DISABLED));
-automation = new AutomationInventory(this, List.of(input));
+var water = new ResourceGroup<>("water", Component.translatable("example.water"),
+    0x4488ee, ResourceType.FLUIDS, IoMode.BOTH, List.of(0), List.of("water_tank"),
+    new SideConfig(IoMode.BOTH));
+water.bind(this::facing, side -> fluids.view(tank ->
+    water.contains(tank) ? water.mode(side) : IoMode.DISABLED));
+automation = new AutomationInventory(this, List.of(input, water));
+
+int inputGroup = automation.index(input.id());
+int waterGroup = automation.index(water.id());
+for (int slot : input.members())
+    items.automationRule(slot, stack -> automation.acceptsResource(inputGroup, stack));
+for (int tank : water.members())
+    fluids.automationRule(tank, stack -> automation.acceptsResource(waterGroup, stack));
 ```
 
-Register passive item/fluid capabilities using `storage.view(index -> automation.mode(type,index,side))`.
+Prefer `MachineResources` for standard machine hosts. It installs these rules automatically.
+When wiring an `ItemStorage` or `FluidStorage` by hand, install the rules once per member
+so passive access through hoppers and other mods respects direct filters in both
+directions. Register passive views with `items.view(i -> automation.mode(ResourceType.ITEMS, i, side))`
+and `fluids.view(i -> automation.mode(ResourceType.FLUIDS, i, side))`. The mode selects
+the permitted directions and the rule checks the current filter for each stack.
+For multiple access points sharing a store, pass each port's filter to its own
+view instead of installing one common rule on the store.
 Use `energy.view(() -> automation.mode(ResourceType.ENERGY,0,side))` for energy. Every view retains
 all original slot/tank indices; permissions refuse operations instead of renumbering storage.
 The group's **active transfer port must restrict access to that group alone**, as above.
