@@ -41,18 +41,24 @@ public final class BasicFilterMenu extends AbstractContainerMenu {
     public final int contentHeight;
     record Action(String id, int index, String value) {
     }
-    private final List<Action> actions;
+    private final Layout opening;
     private boolean layoutChanged;
-    private final FilterPanelLayout panel;
 
     record Layout(ResourceLocation editor, FilterControl controls,
         FilterPanelLayout panel, List<Action> actions) {
         static Layout resolve(ItemStack snapshot) {
-            var provider = AddonCapabilities.configuration(snapshot);
-            if (provider == null)
+            var layout = current(snapshot);
+            if (layout == null)
                 throw new IllegalArgumentException("No held editor");
-            return create(provider.editorType(snapshot),
-                provider.controls(snapshot));
+            return layout;
+        }
+
+        static Layout current(ItemStack snapshot) {
+            var provider = AddonCapabilities.configuration(snapshot);
+            return provider == null
+                ? null
+                : create(provider.editorType(snapshot),
+                    provider.controls(snapshot));
         }
 
         static Layout create(ResourceLocation editor, FilterControl controls) {
@@ -124,9 +130,8 @@ public final class BasicFilterMenu extends AbstractContainerMenu {
         this.held = held;
         this.editor = layout.editor();
         controls = layout.controls();
-        panel = layout.panel();
-        contentHeight = panel.height();
-        actions = layout.actions();
+        opening = layout;
+        contentHeight = layout.panel().height();
         this.locked = locked;
         // Only a synchronized preview. The actual add-on stays in its original
         // slot.
@@ -156,7 +161,8 @@ public final class BasicFilterMenu extends AbstractContainerMenu {
     }
 
     public int button(FilterControl control, int entry, String value) {
-        return actions.indexOf(new Action(control.id(), entry, value));
+        return opening.actions()
+            .indexOf(new Action(control.id(), entry, value));
     }
 
     public ItemStack filter() {
@@ -173,22 +179,24 @@ public final class BasicFilterMenu extends AbstractContainerMenu {
     @Override
     public boolean clickMenuButton(Player player, int button) {
         if (held == null || !stillValid(player) || button < 0
-            || button >= actions.size())
+            || button >= opening.actions().size())
             return false;
         var provider = AddonCapabilities.configuration(held);
-        var edit = actions.get(button);
-        if (provider == null || !editor.equals(provider.editorType(held)))
+        var edit = opening.actions().get(button);
+        if (provider == null || !editor.equals(provider.editorType(held))
+            || !controls.equals(provider.controls(held))) {
+            layoutChanged = true;
             return false;
+        }
         var candidate = ConfigurableAddon.editedCopy(provider, held, edit.id(),
             edit.index(), edit.value(), getCarried(), player.registryAccess());
         if (candidate.isEmpty() || !stillValid(player))
             return false;
         // Never reinterpret queued button indexes against a different layout.
         try {
-            var next = Layout.resolve(candidate.copy());
-            layoutChanged = !editor.equals(next.editor())
-                || !actions.equals(next.actions())
-                || !panel.equals(next.panel());
+            // A valid edit may hide the editor altogether. Commit it and
+            // invalidate the open menu just as for a changed control tree.
+            layoutChanged = !opening.equals(Layout.current(candidate.copy()));
         } catch (IllegalArgumentException ex) {
             return false;
         }

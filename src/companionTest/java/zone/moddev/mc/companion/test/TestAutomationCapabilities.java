@@ -24,6 +24,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import zone.moddev.mc.companion.CompanionMod;
 import zone.moddev.mc.lib.api.automation.AddonCapabilities;
 import zone.moddev.mc.lib.api.automation.AddonSpec;
+import zone.moddev.mc.lib.api.automation.FilterControl;
 import zone.moddev.mc.lib.api.automation.InventoryFilter;
 import zone.moddev.mc.lib.api.automation.ResourceGroup;
 import zone.moddev.mc.lib.api.automation.ResourceType;
@@ -88,7 +89,19 @@ public final class TestAutomationCapabilities {
                 return ResourceLocation.parse("mmdlib_companion:multi");
             }
             public boolean hasConfiguration(ItemStack stack) {
-                return false;
+                return !configuration(stack).getBoolean("locked");
+            }
+            public FilterControl controls(ItemStack stack) {
+                var type = configuration(stack).getBoolean("fluid")
+                    ? ResourceType.FLUIDS
+                    : ResourceType.ITEMS;
+                var icon = editorType(stack);
+                var label = net.minecraft.network.chat.Component.empty();
+                return new FilterControl.Box("row", true,
+                    java.util.List.of(
+                        new FilterControl.Toggle("fluid", icon, label),
+                        new FilterControl.Toggle("locked", icon, label),
+                        new FilterControl.Samples("samples", 1, type)));
             }
         };
         event.registerItem(AddonCapabilities.ADDON, (stack, context) -> multi,

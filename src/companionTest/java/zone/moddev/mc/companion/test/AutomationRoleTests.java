@@ -27,6 +27,7 @@ import zone.moddev.mc.lib.api.automation.AddonCapabilities;
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
 import zone.moddev.mc.lib.api.capabilities.ItemDistribution;
 import zone.moddev.mc.lib.api.capabilities.ItemStorage;
+import zone.moddev.mc.lib.common.item.BasicFilterMenu;
 import zone.moddev.mc.lib.gui.runtime.AutomationNetwork;
 import zone.moddev.mc.lib.gui.runtime.MachineMenu;
 import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
@@ -68,6 +69,31 @@ public final class AutomationRoleTests {
     private static void require(boolean condition, String message) {
         if (!condition)
             throw new AssertionError(message);
+    }
+
+    @GameTest(template = "empty")
+    public static void heldEditorClosesOnChangedOrHiddenControls(
+        GameTestHelper h) {
+        var player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        player.setItemInHand(hand, new ItemStack(Items.BRICK));
+        BasicFilterMenu.openHeld(player, hand);
+        var first = (BasicFilterMenu) player.containerMenu;
+        require(
+            first.clickMenuButton(player, 0) && !first.stillValid(player)
+                && !first.clickMenuButton(player, 1),
+            "A different sample resource invalidates queued buttons");
+        player.closeContainer();
+        BasicFilterMenu.openHeld(player, hand);
+        var second = (BasicFilterMenu) player.containerMenu;
+        require(
+            second.clickMenuButton(player, 1) && !second.stillValid(player)
+                && AddonCapabilities
+                    .configuration(player.getItemInHand(hand)) == null,
+            "An edit hiding its own controls commits before closing");
+        player.closeContainer();
+        h.succeed();
     }
 
     @GameTest(template = "empty")
