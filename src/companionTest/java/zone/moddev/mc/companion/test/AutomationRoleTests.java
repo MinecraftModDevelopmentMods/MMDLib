@@ -77,6 +77,8 @@ public final class AutomationRoleTests {
         var player = h.makeMockServerPlayerInLevel();
         player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
         var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        net.neoforged.neoforge.network.registration.NetworkRegistry
+            .configureMockConnection(player.connection.getConnection());
         player.setItemInHand(hand, new ItemStack(Items.BRICK));
         BasicFilterMenu.openHeld(player, hand);
         var first = (BasicFilterMenu) player.containerMenu;
