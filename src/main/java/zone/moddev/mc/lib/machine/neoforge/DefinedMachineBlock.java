@@ -136,8 +136,9 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
             selected = proposed;
         }
         var state = defaultBlockState().setValue(facingProperty(), selected);
-        return MachineExtensions.fits(context.getLevel(),
-            context.getClickedPos(), state, context.getPlayer()) ? state : null;
+        return MachineExtensions.placement(context, state) != null
+            ? state
+            : null;
     }
 
     @Override

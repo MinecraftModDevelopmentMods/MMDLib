@@ -32,6 +32,34 @@ import zone.moddev.mc.lib.machine.neoforge.MachineContent;
 @PrefixGameTestTemplate(false)
 public final class PortableMachineTests {
     @GameTest(template = "empty")
+    public static void carriedContentsDetermineFootprint(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(2, 2, 2));
+        var id = ResourceLocation.parse("mmdlib_companion:test/portable");
+        var stack = new ItemStack(MachineContent.item(id));
+        var context = new net.minecraft.world.item.context.DirectionalPlaceContext(
+            level, pos, Direction.DOWN, stack, Direction.UP);
+        level.setBlockAndUpdate(pos.above(), Blocks.STONE.defaultBlockState());
+        h.assertTrue(
+            MachineContent.block(id).getStateForPlacement(context) != null,
+            "An empty machine needs no cap");
+        PortableData.write(stack, "portable", "contents", Codec.INT, 8);
+        var item = (net.minecraft.world.item.BlockItem) stack.getItem();
+        h.assertTrue(
+            !item.place(context).consumesAction() && stack.getCount() == 1
+                && level.isEmptyBlock(pos),
+            "Obstructed cap preserves the carried machine");
+        level.removeBlock(pos.above(), false);
+        h.assertTrue(
+            item.place(context).consumesAction()
+                && level
+                    .getBlockEntity(pos) instanceof DefinedMachineEntity machine
+                && machine.hasExtension("cap"),
+            "The cap is installed during placement");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void shapeTransitionsAndConditionsUseTheCommittedProcessorState(
         GameTestHelper h) {
         var machine = occupied(h);

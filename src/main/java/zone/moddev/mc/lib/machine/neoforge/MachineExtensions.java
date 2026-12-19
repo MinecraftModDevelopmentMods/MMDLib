@@ -9,6 +9,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -55,7 +56,9 @@ final class MachineExtensions {
         return result;
     }
 
-    static List<Part> initial(BlockState state, BlockPos origin) {
+    private static List<Part> initial(BlockState state,
+        BlockPlaceContext context) {
+        var origin = context.getClickedPos();
         if (!(state.getBlock() instanceof DefinedMachineBlock block)
             || block.extensions.stream().noneMatch(e -> e.when() != null))
             return parts(state, origin);
@@ -64,6 +67,9 @@ final class MachineExtensions {
         var preview = (DefinedMachineEntity) block.newBlockEntity(origin,
             state);
         try {
+            var portable = preview.portable();
+            if (portable != null)
+                portable.placed(context.getItemInHand().copy());
             return requested(state, origin, preview);
         } finally {
             preview.setRemoved();
@@ -122,9 +128,9 @@ final class MachineExtensions {
         }
     }
 
-    static boolean fits(Level level, BlockPos origin, BlockState state,
-        Player player) {
-        return placement(level, initial(state, origin), player) != null;
+    static List<Part> placement(BlockPlaceContext context, BlockState state) {
+        return placement(context.getLevel(), initial(state, context),
+            context.getPlayer());
     }
 
     static List<Part> requested(BlockState state, BlockPos pos,
