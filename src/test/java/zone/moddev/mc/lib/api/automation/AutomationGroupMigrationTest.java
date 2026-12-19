@@ -19,6 +19,59 @@ class AutomationGroupMigrationTest {
         return group;
     }
 
+    private static CompoundTag escrow() {
+        var state = new CompoundTag();
+        state.putString("resource", "mmdlib:items");
+        var item = new CompoundTag();
+        item.putString("id", "minecraft:diamond");
+        state.put("item", item);
+        return state;
+    }
+
+    @Test
+    void cursorOnlyRecordsLeaveRoomForModulesAndEscrow() {
+        var root = new CompoundTag();
+        var automation = new CompoundTag();
+        var groups = new CompoundTag();
+        var transfers = new CompoundTag();
+        root.put("automation", automation);
+        automation.put("groups", groups);
+        automation.put("transfers", transfers);
+        var target = fullGroup();
+        var source = fullGroup();
+        groups.put("new", target);
+        groups.put("old", source);
+        var to = target.getList("contents", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        var from = source.getList("contents",
+            net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int i = 0; i < AutomationInventory.SLOTS_PER_GROUP; i++) {
+            if (i % AutomationInventory.COLUMNS != 3)
+                to.set(i, new CompoundTag());
+            if (i % AutomationInventory.COLUMNS != 1)
+                from.set(i, new CompoundTag());
+        }
+        var idle = new CompoundTag();
+        idle.putInt("cursor", 4);
+        transfers.put("old/0", idle.copy());
+        idle.putString("resource", "mmdlib:items");
+        transfers.put("new/0", idle);
+        transfers.put("new/1", escrow());
+        transfers.put("old/2", escrow());
+        var saved = AutomationGroupMigration.merge(root, "new", "old")
+            .getCompound("automation");
+        var merged = saved.getCompound("groups");
+        var contents = merged.getCompound("new").getList("contents",
+            net.minecraft.nbt.Tag.TAG_COMPOUND);
+        assertEquals(false, merged.contains("old"));
+        assertEquals(from.getCompound(1), contents.getCompound(0));
+        assertEquals(from.getCompound(1 + AutomationInventory.COLUMNS),
+            contents.getCompound(AutomationInventory.COLUMNS));
+        assertEquals(java.util.Set.of("new/1", "new/2"),
+            saved.getCompound("transfers").getAllKeys());
+        assertEquals(escrow(),
+            saved.getCompound("transfers").getCompound("new/2"));
+    }
+
     @Test
     void overflowNeverReappliesSettingsOrReinstallsModules() {
         var root = new CompoundTag();
@@ -32,7 +85,7 @@ class AutomationGroupMigrationTest {
         old.getCompound("sides").putString("front", "input");
         groups.put("old", old);
         groups.put("new", fullGroup());
-        transfers.put("old/0", new CompoundTag());
+        transfers.put("old/0", escrow());
         var migrated = AutomationGroupMigration.merge(root, "new", "old");
         var saved = migrated.getCompound("automation");
         var target = saved.getCompound("groups").getCompound("new");
@@ -59,7 +112,7 @@ class AutomationGroupMigrationTest {
         automation.put("groups", groups);
         automation.put("transfers", transfers);
         groups.put("old", new CompoundTag());
-        transfers.put("old/2", new CompoundTag());
+        transfers.put("old/2", escrow());
         var moved = AutomationGroupMigration.merge(root, "new", "old");
         assertEquals(true, moved.getCompound("automation")
             .getCompound("transfers").contains("new/2"));

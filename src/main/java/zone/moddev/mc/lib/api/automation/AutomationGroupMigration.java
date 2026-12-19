@@ -29,6 +29,8 @@ public final class AutomationGroupMigration {
             }
             var transfers = result.getCompound("automation")
                 .getCompound("transfers");
+            discardIdle(transfers, target);
+            discardIdle(transfers, source);
             if (!groups.contains(target)) {
                 for (int j = 0; j < AutomationInventory.COLUMNS; j++)
                     if (transfers.contains(target + "/" + j))
@@ -43,6 +45,25 @@ public final class AutomationGroupMigration {
             }
         }
         return result;
+    }
+
+    // A transfer record outlives the module. Only actual escrow needs a column.
+    private static void discardIdle(CompoundTag transfers, String group) {
+        for (int i = 0; i < AutomationInventory.COLUMNS; i++) {
+            String key = group + "/" + i;
+            if (!transfers.contains(key, Tag.TAG_COMPOUND))
+                continue;
+            var state = transfers.getCompound(key);
+            String type = state.getString("resource");
+            if (type.isEmpty()) {
+                // Older saves lack a type. Preserve any unfamiliar payload.
+                if (java.util.Set.of("cursor", "face", "batch", "cost", "input")
+                    .containsAll(state.getAllKeys()))
+                    transfers.remove(key);
+            } else if (AutomationTransfers.recovery(type, state).isEmpty()) {
+                transfers.remove(key);
+            }
+        }
     }
 
     private static void mergeGroup(CompoundTag groups, CompoundTag transfers,
