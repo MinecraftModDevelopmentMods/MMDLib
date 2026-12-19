@@ -5,10 +5,13 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
@@ -32,11 +35,12 @@ public final class AreaEffect<K, V> {
         BooleanSupplier active) {
     }
 
-    private record Target<V>(BlockEntity host, BooleanSupplier active,
+    private record Target<V>(BlockPos pos, BooleanSupplier active,
+        List<Source<V>> matches,
         BiConsumer<List<Source<V>>, BooleanSupplier> apply) {
     }
 
-    private static final class Frame {
+    static final class Frame {
         private final Map<AreaEffect<?, ?>, Map<?, ? extends Group<?>>> effects = new IdentityHashMap<>();
 
         // Each instance uniquely determines both type arguments of its groups.
@@ -48,21 +52,53 @@ public final class AreaEffect<K, V> {
         }
     }
 
-    private static final class Group<V> {
+    static final class Group<V> {
         final List<Source<V>> sources = new ArrayList<>();
-        final List<Target<V>> targets = new ArrayList<>();
         final List<Runnable> completions = new ArrayList<>();
+        private final List<Target<V>> targets = new ArrayList<>();
+        private final NavigableMap<Integer, NavigableMap<Integer, List<Target<V>>>> chunks = new TreeMap<>();
+
+        void target(BlockPos pos, BooleanSupplier active,
+            BiConsumer<List<Source<V>>, BooleanSupplier> apply) {
+            var target = new Target<V>(pos, active, new ArrayList<>(), apply);
+            targets.add(target);
+            chunks.computeIfAbsent(pos.getX() >> 4, unused -> new TreeMap<>())
+                .computeIfAbsent(pos.getZ() >> 4, unused -> new ArrayList<>())
+                .add(target);
+        }
+
+        // Only visit occupied chunks within this source's bounds. A distant or
+        // unusually large source cannot expand any other source's search.
+        private void match(Source<V> source) {
+            var b = source.bounds;
+            var columns = chunks.subMap(chunk(b.minX), true, chunk(b.maxX),
+                true);
+            for (var column : columns.values()) {
+                var rows = column.subMap(chunk(b.minZ), true, chunk(b.maxZ),
+                    true);
+                for (var row : rows.values()) {
+                    for (var target : row) {
+                        var pos = target.pos;
+                        if (b.contains(pos.getX(), pos.getY(), pos.getZ()))
+                            target.matches.add(source);
+                    }
+                }
+            }
+        }
+
+        private static int chunk(double coordinate) {
+            return ((int) Math.floor(coordinate)) >> 4;
+        }
 
         void dispatch() {
+            sources.forEach(this::match);
+            // Preserve registration order for consumers distributing a shared
+            // budget.
             for (var target : targets) {
                 if (!target.active.getAsBoolean())
                     continue;
-                var pos = target.host.getBlockPos();
-                var matches = sources
-                    .stream().filter(s -> s.bounds.contains(pos.getX(),
-                        pos.getY(), pos.getZ()) && s.active.getAsBoolean())
-                    .toList();
-                target.apply.accept(matches, target.active);
+                target.matches.removeIf(s -> !s.active.getAsBoolean());
+                target.apply.accept(List.copyOf(target.matches), target.active);
             }
             completions.forEach(Runnable::run);
         }
@@ -101,8 +137,7 @@ public final class AreaEffect<K, V> {
             return;
         var group = FRAMES.computeIfAbsent(level, unused -> new Frame())
             .group(this, key);
-        group.targets
-            .add(new Target<>(host, active(level, host, enabled), apply));
+        group.target(host.getBlockPos(), active(level, host, enabled), apply);
     }
 
     private static BooleanSupplier active(ServerLevel level, BlockEntity host,
