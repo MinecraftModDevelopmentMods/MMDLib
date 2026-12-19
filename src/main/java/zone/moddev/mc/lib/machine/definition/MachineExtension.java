@@ -58,6 +58,13 @@ public record MachineExtension(String id, ResourceLocation block,
         return BlockPos.containing(rotated);
     }
 
+    /** Whether the part can unload independently of this controller. */
+    public boolean crossesChunk(BlockPos origin, Direction controller) {
+        var cell = origin.offset(offset(controller));
+        return (origin.getX() >> 4) != (cell.getX() >> 4)
+            || (origin.getZ() >> 4) != (cell.getZ() >> 4);
+    }
+
     public MachineExtension {
         offset = offset.immutable();
         if (offset.equals(BlockPos.ZERO))

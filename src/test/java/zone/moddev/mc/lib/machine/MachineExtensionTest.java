@@ -159,6 +159,11 @@ class MachineExtensionTest {
         var definition = load(TOP);
         var e = definition.behavior().extensions().getFirst();
         assertEquals(new BlockPos(0, 1, 1), e.offset(Direction.EAST));
+        var edge = new BlockPos(-1, 40, -2);
+        assertTrue(e.crossesChunk(edge, Direction.NORTH));
+        assertFalse(e.crossesChunk(edge, Direction.EAST));
+        assertTrue(e.crossesChunk(edge.south(), Direction.EAST));
+        assertTrue(e.crossesChunk(BlockPos.ZERO, Direction.UP));
         assertEquals(new BlockPos(-1, 0, -1), e.offset(Direction.UP));
         assertEquals(0, e.appearance().itemDisplay().slot());
         assertEquals("occupant",

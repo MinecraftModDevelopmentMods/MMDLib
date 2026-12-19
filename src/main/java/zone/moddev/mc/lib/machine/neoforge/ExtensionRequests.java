@@ -40,6 +40,12 @@ final class ExtensionRequests {
         for (var spec : owner.definition.behavior().extensions()) {
             var status = owner.extensionStatus(spec);
             changed |= reported.put(spec.id(), status) != status;
+            // A remote chunk can unload without a block or input change.
+            // Reuse the deferred retry so an idle owner also republishes
+            // status and invalidates dependent ports without loading chunks.
+            if (status != ExtensionStatus.INACTIVE
+                && spec.crossesChunk(owner.getBlockPos(), owner.facing()))
+                retryLater();
         }
         if (changed) {
             changes.changed();
