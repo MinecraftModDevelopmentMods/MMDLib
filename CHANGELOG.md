@@ -9,6 +9,48 @@
   `InventoryAddon` directly. See [inventory automation](docs/inventory-automation.md).
   Mods using the previous interface must update before loading with this version.
 
+### Machines and automation
+
+- Basic item and fluid filters, pushers and pullers work in machines that expose
+  automation groups. Install a filter directly to restrict a group or attach
+  it to one transfer module. Add-ons supply their configuration buttons and
+  editors. XML and Java controls work in the drawer and the held editor.
+- The MMD Wrench rotates machines, copies and pastes settings, and picks up
+  eligible machines as packages that retain their contents and configuration.
+- [XML machine extensions](docs/xml-machines.md) can appear when conditions
+  change. Group parts for atomic placement, require them for processing, and
+  give each part its own appearance, displays and automation ports.
+- Controller and extension ports can expose different inventory groups on
+  different sides. Java adapters can add custom resources and capabilities.
+  Energy ports support relays and passive add-ons. Energy filters are unsupported.
+- Automation group migration preserves paired modules, filters and pending
+  deliveries. Empty columns with only scheduling history remain available.
+
+### Shared Java services
+
+- Machine authors can share batch processors, generator fuel cycles, tool wear,
+  fluid container filling and item distribution across inventories.
+- New services cover connected block discovery, incremental area scans,
+  harvesting, protected interactions and persistent position cooldowns.
+- Added resource graphs, capacity reservations, priority-based energy distribution
+  and wireless links. Linked senders refund energy that a receiver declines.
+- Mods can register fluid families and maintain typed data-map indexes on reload.
+
+### Screens and rendering
+
+- XML recipe grids and custom sprites can be shared by recipe drawers and JEI.
+  Add-on dialogs keep the player inventory accessible and hide covered JEI targets.
+- Upgrade sections, conditional slot hints and side previews support custom screens.
+  XML machines can show items as overlays or on pedestals.
+- Added client helpers for machine sounds, tooltips, distance-based rendering,
+  item batches, fluid textures, links and trails. Optional Jade integration shows
+  machine progress, resources and statistics.
+
+## 2.0.4
+
+- Added composable machine features and XML multiblocks. See the
+  [multiblock guide](docs/multiblocks.md).
+
 ## 2.0.3
 
 - Raw ores. Two new bundled forms, the `raw` item and the `raw_block` storage
