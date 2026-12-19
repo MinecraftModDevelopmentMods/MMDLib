@@ -17,6 +17,9 @@ public record AddonSpec(ResourceLocation type, ResourceType<?> resource,
         Objects.requireNonNull(type);
         Objects.requireNonNull(resource);
         Objects.requireNonNull(direction);
+        if (filters && !resource.supportsFilters())
+            throw new IllegalArgumentException(
+                "Energy transfer modules cannot accept filters");
         if (direction == IoMode.DISABLED || batch <= 0 || interval <= 0
             || energyPerUnit < 0)
             throw new IllegalArgumentException(

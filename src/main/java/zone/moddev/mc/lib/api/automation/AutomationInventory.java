@@ -313,7 +313,8 @@ public final class AutomationInventory {
     public boolean filterSupported(int group, int column) {
         var stack = addon(group, column);
         var capability = stack.getCapability(AddonCapabilities.ADDON);
-        return capability != null && capability.accepts(stack, group(group))
+        return group(group).type().supportsFilters() && capability != null
+            && capability.accepts(stack, group(group))
             && capability.supportsFilters(stack);
     }
 
@@ -340,7 +341,8 @@ public final class AutomationInventory {
             || slot % SLOTS_PER_GROUP >= COLUMNS || stack.isEmpty())
             return false;
         var capability = stack.getCapability(AddonCapabilities.ADDON);
-        if (capability == null || !capability.accepts(stack, group))
+        if (capability == null || unsupportedFilter(group, stack)
+            || !capability.accepts(stack, group))
             return false;
         int base = slot - slot % SLOTS_PER_GROUP;
         for (int c = 0; c < COLUMNS; c++) {
@@ -351,6 +353,14 @@ public final class AutomationInventory {
                 return false;
         }
         return true;
+    }
+
+    private static boolean unsupportedFilter(ResourceGroup<?> group,
+        ItemStack stack) {
+        return !group.type().supportsFilters() && !stack.isEmpty()
+            && (stack.getCapability(
+                AddonCapabilities.ADDON) instanceof InventoryFilter
+                || stack.getCapability(AddonCapabilities.FILTER) != null);
     }
 
     private static boolean conflicts(ItemStack stack, ItemStack other) {
@@ -433,7 +443,9 @@ public final class AutomationInventory {
             var claimed = new ArrayList<ItemStack>();
             for (int c = 0; c < COLUMNS; c++) {
                 var stack = addon(g, c);
-                if (!group(g).addonsEnabled() && !stack.isEmpty()) {
+                if ((!group(g).addonsEnabled()
+                    || unsupportedFilter(group(g), stack))
+                    && !stack.isEmpty()) {
                     recovery.add(stack.copy());
                     slots.setStackInSlot(addonSlot(g, c), ItemStack.EMPTY);
                 }
@@ -448,7 +460,8 @@ public final class AutomationInventory {
                     } else
                         claimed.add(stack);
                 }
-                if (!filter(g, c).isEmpty() && addon(g, c).isEmpty())
+                if (!filter(g, c).isEmpty() && (addon(g, c).isEmpty()
+                    || !group(g).type().supportsFilters()))
                     detach(g, c);
             }
             dirtyGroups.clear(g);

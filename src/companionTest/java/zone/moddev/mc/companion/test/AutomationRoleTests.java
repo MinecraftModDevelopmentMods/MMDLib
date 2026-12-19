@@ -159,8 +159,16 @@ public final class AutomationRoleTests {
                 "Only one input pump per inventory");
         }
         int energy = AutomationInventory.addonSlot(6, 0);
+        require(
+            a.accepts(energy, new ItemStack(Items.CHARCOAL))
+                && !a.accepts(energy, new ItemStack(Items.FLINT)),
+            "Energy accepts passive modules but no filter capability");
         a.slots().setStackInSlot(energy,
             new ItemStack(CompanionAddons.IMPORT_RELAY.get()));
+        require(!a.filterSupported(6, 0)
+            && !a.accepts(AutomationInventory.filterSlot(6, 0),
+                new ItemStack(Items.FLINT)),
+            "No energy filter attachment");
         a.slots().setStackInSlot(energy + 1,
             new ItemStack(CompanionAddons.EXPORT_RELAY.get()));
         require(

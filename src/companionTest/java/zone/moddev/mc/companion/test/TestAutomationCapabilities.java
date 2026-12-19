@@ -46,6 +46,15 @@ public final class TestAutomationCapabilities {
             SPECIFICATIONS.incrementAndGet();
             return item -> spec.resource();
         }, Items.BLAZE_ROD);
+        event.registerItem(AddonCapabilities.ADDON,
+            (stack, context) -> item -> ResourceType.ENERGY, Items.FLINT,
+            Items.CHARCOAL);
+        event.registerItem(AddonCapabilities.FILTER,
+            (stack,
+                context) -> zone.moddev.mc.companion.CompanionAddons.ITEM_FILTER
+                    .get().getDefaultInstance()
+                    .getCapability(AddonCapabilities.FILTER),
+            Items.FLINT);
         // This fixture deliberately exposes only the child-slot capability.
         event.registerItem(AddonCapabilities.FILTER,
             (stack,

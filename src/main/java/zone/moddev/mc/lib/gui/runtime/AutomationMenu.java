@@ -138,7 +138,8 @@ public final class AutomationMenu implements AddonSession,
                             var parent = items.getStackInSlot(index - COLUMNS);
                             var addon = parent
                                 .getCapability(AddonCapabilities.ADDON);
-                            return addon != null
+                            return inventory.group(g).type().supportsFilters()
+                                && addon != null
                                 && addon.accepts(parent, inventory.group(g))
                                 && addon.acceptsFilter(parent, stack);
                         }
@@ -334,7 +335,8 @@ public final class AutomationMenu implements AddonSession,
     public boolean supportsFilter(int g, int c) {
         var parent = addon(g, c);
         var provider = parent.getCapability(AddonCapabilities.ADDON);
-        return provider != null && provider.accepts(parent, inventory.group(g))
+        return inventory.group(g).type().supportsFilters() && provider != null
+            && provider.accepts(parent, inventory.group(g))
             && provider.supportsFilters(parent);
     }
 

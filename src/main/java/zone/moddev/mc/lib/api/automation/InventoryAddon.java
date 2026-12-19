@@ -30,12 +30,14 @@ public interface InventoryAddon {
 
     default boolean supportsFilters(ItemStack stack) {
         var transfer = stack.getCapability(AddonCapabilities.TRANSFER);
-        return transfer != null && transfer.filters();
+        return resource(stack).supportsFilters() && transfer != null
+            && transfer.filters();
     }
 
     default boolean acceptsFilter(ItemStack addon, ItemStack filter) {
         var capability = filter.getCapability(AddonCapabilities.FILTER);
-        return supportsFilters(addon) && capability != null
+        return resource(addon).supportsFilters() && supportsFilters(addon)
+            && capability != null
             && capability.supportsResource(filter, resource(addon));
     }
 }

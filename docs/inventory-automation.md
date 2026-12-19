@@ -174,6 +174,11 @@ register the old specification separately. Disabling every face preserves instal
 `FILTER` to allow direct and attached use. Register only `FILTER` for an attachment-only item.
 A direct filter restricts the entire group without claiming an input or output role.
 
+Energy groups accept passive add-ons and transfer devices such as wireless antennas.
+Declare energy transfers with `filters=false`. Energy groups have no filter slots
+and reject direct filters. Use `ResourceType.supportsFilters()` to check this policy.
+When loading a save, MMDLib returns unsupported energy filters through add-on recovery.
+
 Each group has four addon slots. A filter-capable addon exposes a smaller child slot. Register
 `AddonCapabilities.FILTER` for filter items; `acceptsFilter` can further restrict compatible filters.
 Transfer roles are unique per group unless both providers allow parallel operation. One input
