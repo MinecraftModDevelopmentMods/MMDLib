@@ -6,6 +6,9 @@ The example material is `example:orichalcum`. Substitute your mod ID for `exampl
 For building a consuming mod against your working checkout without waiting for CI,
 see [local Maven development](local-development.md).
 
+For machine registration, processing, automation, world interactions and
+client rendering, see [shared machine services](machine-services.md).
+
 ## What “all features” currently means
 
 A material JSON file describes item, block, projectile, block-entity, and fluid
