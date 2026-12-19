@@ -59,6 +59,25 @@ public final class AutomationPortTests {
     }
 
     @GameTest(template = "empty")
+    public static void reopenedPortInvalidatesCachedMiss(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = place(h);
+        var host = (DefinedMachineEntity) level.getBlockEntity(pos);
+        var state = level.getBlockState(pos);
+        host.energy.setStored(50);
+        state.tick(level, pos, level.random);
+        host.energy.setStored(0);
+        var cache = BlockCapabilityCache.create(Capabilities.FluidHandler.BLOCK,
+            level, pos.above(), Direction.UP);
+        h.assertTrue(cache.getCapability() == null, "Water port closed");
+        host.energy.setStored(50);
+        state.tick(level, pos, level.random);
+        h.assertTrue(cache.getCapability() != null,
+            "Same-tick reopening clears the cached miss");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void dockAndBatteryRespectLiveExportPolicy(GameTestHelper h) {
         var host = PortingHooksTests.place(h, "test/implicit_ports");
         var level = h.getLevel();

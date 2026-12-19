@@ -39,6 +39,9 @@ public final class MachinePorts {
     private final Map<String, Long> revisions = new LinkedHashMap<>();
     private final Map<String, Boolean> enabled = new LinkedHashMap<>();
 
+    // A lookup between refreshes can cache a transient result (including null).
+    private final Set<String> transientLookups = new java.util.HashSet<>();
+
     void watch(java.util.function.Supplier<VisualVariables> source) {
         for (var rule : rules.values()) {
             if (rule.when().equals("true"))
@@ -67,7 +70,8 @@ public final class MachinePorts {
         for (var group : inventory.groups()) {
             boolean next = group.available();
             var before = enabled.put(group.id(), next);
-            if (before == null || before != next || rotated) {
+            boolean queried = transientLookups.remove(group.id());
+            if (before == null || before != next || rotated || queried) {
                 if (!next || rotated)
                     revisions.merge(group.id(), 1L, Long::sum);
                 changed.add(group.origin(host.getBlockPos()));
@@ -230,6 +234,9 @@ public final class MachinePorts {
 
     private boolean exposed(ResourceGroup<?> group, Direction side) {
         var rule = rules.get(group.id());
+        if (!host.getLevel().isClientSide
+            && group.available() != enabled.getOrDefault(group.id(), false))
+            transientLookups.add(group.id());
         return (side != null || rule.unsided())
             && group.mode(side) != IoMode.DISABLED;
     }
