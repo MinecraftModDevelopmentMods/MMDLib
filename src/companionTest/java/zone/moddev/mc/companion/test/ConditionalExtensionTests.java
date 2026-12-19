@@ -87,6 +87,54 @@ public final class ConditionalExtensionTests {
     }
 
     @GameTest(template = "empty")
+    public static void cancelledUnpackPreservesTallGrass(GameTestHelper h) {
+        var machine = PortingHooksTests.place(h, "battery_workshop");
+        var level = h.getLevel();
+        var pos = machine.getBlockPos();
+        var player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.setPos(Vec3.atCenterOf(pos.west(2)));
+        var hand = InteractionHand.MAIN_HAND;
+        var wrench = new ItemStack(MMDLib.MMD_WRENCH.get());
+        player.setItemInHand(hand, wrench);
+        h.assertTrue(WrenchActions.pickup(machine, player, wrench),
+            "Pack machine");
+        var bag = player.getInventory();
+        var packed = bag.removeItemNoUpdate(bag.findSlotMatchingItem(bag.items
+            .stream()
+            .filter(
+                s -> s.is(BuiltInRegistries.ITEM.get(MachineContent.PACKAGE)))
+            .findFirst().orElseThrow()));
+        player.setItemInHand(hand, packed);
+        level.setBlockAndUpdate(pos.below(), Blocks.DIRT.defaultBlockState());
+        net.minecraft.world.level.block.DoublePlantBlock.placeAt(level,
+            Blocks.TALL_GRASS.defaultBlockState(), pos, 3);
+        var lower = level.getBlockState(pos);
+        var upper = level.getBlockState(pos.above());
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos,
+            false);
+        var seen = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.function.Consumer<BlockEvent.EntityPlaceEvent> veto = event -> {
+            if (event.getEntity() == player) {
+                seen.set(true);
+                event.setCanceled(true);
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(veto);
+        try {
+            h.assertTrue(
+                !packed.useOn(new UseOnContext(player, hand, hit))
+                    .consumesAction() && seen.get() && !packed.isEmpty()
+                    && level.getBlockState(pos) == lower
+                    && level.getBlockState(pos.above()) == upper,
+                "A placement veto keeps both halves and the package");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(veto);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void useProbeDoesNotExecutePickup(GameTestHelper h) {
         var machine = place(h);
         var level = h.getLevel();

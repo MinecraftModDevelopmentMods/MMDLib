@@ -50,6 +50,18 @@ public abstract class BaseMachine extends BlockEntity
     public final boolean transferringContents() {
         return packaging;
     }
+    final void rollbackPackage(
+        net.neoforged.neoforge.common.util.BlockSnapshot snapshot) {
+        packaging = true;
+        try {
+            snapshot
+                .restore(net.minecraft.world.level.block.Block.UPDATE_CLIENTS
+                    | net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE);
+        } finally {
+            packaging = false;
+        }
+    }
+
     final boolean removeForPackaging() {
         if (packaging || level == null || level.isClientSide()
             || level.getBlockEntity(worldPosition) != this)

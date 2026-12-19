@@ -150,80 +150,108 @@ public final class MachinePackageItem extends Item {
         // empty host is exposed
         // to the placement event. A denied or failed restore cannot spill a
         // second copy.
-        var snapshot = BlockSnapshot.create(level.dimension(), level, pos);
         var snapshots = new java.util.ArrayList<BlockSnapshot>();
-        snapshots.add(snapshot);
-        for (var part : footprint)
-            snapshots.add(
-                BlockSnapshot.create(level.dimension(), level, part.pos()));
         boolean capture = level.captureBlockSnapshots;
         boolean committed = false;
-        level.captureBlockSnapshots = false;
+        BaseMachine host = null;
         try {
-            if (!level.setBlock(pos, state, Block.UPDATE_CLIENTS))
+            // Isolate this transaction from the outer item-use capture.
+            // Neither onPlace nor neighbour physics may run before approval.
+            int start = level.capturedBlockSnapshots.size();
+            level.captureBlockSnapshots = true;
+            try {
+                if (!level.setBlock(pos, state, Block.UPDATE_ALL) || !(level
+                    .getBlockEntity(pos) instanceof BaseMachine placed))
+                    return InteractionResult.FAIL;
+                host = placed;
+                if (host.multiblock() != null || host.onlyOpCanSetNbt()
+                    || !type.equals(BuiltInRegistries.BLOCK_ENTITY_TYPE
+                        .getKey(host.getType())))
+                    return InteractionResult.FAIL;
+                for (var part : footprint)
+                    if (!part.clear(level) || !level.setBlock(part.pos(),
+                        part.state(), Block.UPDATE_ALL))
+                        return InteractionResult.FAIL;
+            } finally {
+                var staged = level.capturedBlockSnapshots.subList(start,
+                    level.capturedBlockSnapshots.size());
+                snapshots.addAll(staged);
+                staged.clear();
+                level.captureBlockSnapshots = false;
+            }
+            if ((snapshots.size() == 1
+                ? EventHooks.onBlockPlace(player, snapshots.getFirst(),
+                    context.getClickedFace())
+                : EventHooks.onMultiBlockPlace(player, snapshots,
+                    context.getClickedFace()))
+                || footprint.stream().anyMatch(p -> !p.present(level))
+                || level.getBlockState(pos) != state
+                || level.getBlockEntity(pos) != host
+                || player.getItemInHand(context.getHand()) != stack
+                || !state.canSurvive(level, pos))
                 return InteractionResult.FAIL;
             try {
-                if (!(level.getBlockEntity(pos) instanceof BaseMachine host)
-                    || host.multiblock() != null || host.onlyOpCanSetNbt()
-                    || !type.equals(BuiltInRegistries.BLOCK_ENTITY_TYPE
-                        .getKey(host.getType()))
-                    || !MachineExtensions.install(level, pos, state, footprint)
-                    || (snapshots.size() == 1
-                        ? EventHooks.onBlockPlace(player, snapshot,
-                            context.getClickedFace())
-                        : EventHooks.onMultiBlockPlace(player, snapshots,
-                            context.getClickedFace()))
-                    || footprint.stream().anyMatch(p -> !p.present(level))
-                    || level.getBlockEntity(pos) != host
-                    || player.getItemInHand(context.getHand()) != stack
-                    || !state.canSurvive(level, pos))
+                host.loadWithComponents(data.getCompound("machine"),
+                    level.registryAccess());
+            } catch (RuntimeException failure) {
+                com.mojang.logging.LogUtils.getLogger()
+                    .warn("Could not unpack {} at {}", type, pos, failure);
+                return InteractionResult.FAIL;
+            }
+            if (host instanceof DefinedMachineEntity restored
+                && !restored.definition.behavior().extensions().isEmpty()) {
+                if (!MachineExtensions.moving(state, pos, restored, broken)
+                    .equals(requested))
                     return InteractionResult.FAIL;
-                try {
-                    host.loadWithComponents(data.getCompound("machine"),
-                        level.registryAccess());
-                } catch (RuntimeException failure) {
-                    com.mojang.logging.LogUtils.getLogger()
-                        .warn("Could not unpack {} at {}", type, pos, failure);
-                    return InteractionResult.FAIL;
-                }
-                if (host instanceof DefinedMachineEntity restored
-                    && !restored.definition.behavior().extensions().isEmpty()) {
-                    if (!MachineExtensions.moving(state, pos, restored, broken)
-                        .equals(requested))
-                        return InteractionResult.FAIL;
-                    restored.requests.schedule();
-                }
-                host.setChanged();
-                // Creative use restores the count of the original stack, so
-                // replace the hand.
-                if (player.isCreative())
-                    player.setItemInHand(context.getHand(), ItemStack.EMPTY);
-                else
-                    stack.shrink(1);
-                committed = true;
-                level.invalidateCapabilities(pos);
-                level.sendBlockUpdated(pos, state, state, Block.UPDATE_ALL);
-                level.updateNeighborsAt(pos, block);
-                level.gameEvent(player, GameEvent.BLOCK_PLACE, pos);
-                var sound = state.getSoundType(level, pos, player);
-                level.playSound(null, pos, sound.getPlaceSound(),
-                    net.minecraft.sounds.SoundSource.BLOCKS,
-                    (sound.getVolume() + 1) / 2, sound.getPitch() * .8f);
-                return InteractionResult.CONSUME;
-            } finally {
-                if (!committed && level.getBlockState(pos).is(block)) {
-                    if (level.getBlockEntity(pos) instanceof BaseMachine failed)
-                        failed.removeForPackaging();
+                for (var part : footprint)
+                    restored.requests.mark(part.spec(), true);
+                restored.requests.schedule();
+            }
+            host.setChanged();
+            if (player.isCreative())
+                player.setItemInHand(context.getHand(), ItemStack.EMPTY);
+            else
+                stack.shrink(1);
+            committed = true;
+            level.invalidateCapabilities(pos);
+            for (var snapshot : snapshots) {
+                var cell = snapshot.getPos();
+                var current = level.getBlockState(cell);
+                current.onPlace(level, cell, snapshot.getState(), false);
+                level.markAndNotifyBlock(cell, level.getChunkAt(cell),
+                    snapshot.getState(), current, snapshot.getFlags(),
+                    Block.UPDATE_LIMIT);
+            }
+            level.gameEvent(player, GameEvent.BLOCK_PLACE, pos);
+            var sound = state.getSoundType(level, pos, player);
+            level.playSound(null, pos, sound.getPlaceSound(),
+                net.minecraft.sounds.SoundSource.BLOCKS,
+                (sound.getVolume() + 1) / 2, sound.getPitch() * .8f);
+            return InteractionResult.CONSUME;
+        } finally {
+            try {
+                if (!committed) {
                     level.restoringBlockSnapshots = true;
-                    try {
-                        snapshot.restore(Block.UPDATE_ALL);
-                    } finally {
-                        level.restoringBlockSnapshots = false;
+                    for (var snapshot : snapshots.reversed()) {
+                        var cell = snapshot.getPos();
+                        if (cell.equals(pos)) {
+                            if (host != null
+                                && level.getBlockEntity(pos) == host)
+                                host.rollbackPackage(snapshot);
+                            else if (host == null
+                                && level.getBlockState(pos) == state)
+                                snapshot.restore(Block.UPDATE_CLIENTS
+                                    | Block.UPDATE_KNOWN_SHAPE);
+                        } else if (footprint.stream().anyMatch(
+                            p -> p.pos().equals(cell) && p.present(level)))
+                            snapshot.restore(Block.UPDATE_CLIENTS
+                                | Block.UPDATE_KNOWN_SHAPE);
                     }
                 }
+            } finally {
+                level.restoringBlockSnapshots = false;
+                level.captureBlockSnapshots = capture;
             }
-        } finally {
-            level.captureBlockSnapshots = capture;
         }
     }
 }
