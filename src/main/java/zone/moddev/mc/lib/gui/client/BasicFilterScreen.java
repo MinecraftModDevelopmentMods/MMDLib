@@ -22,14 +22,14 @@ final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
     private static final ResourceLocation CHEST = ResourceLocation
         .withDefaultNamespace("textures/gui/container/generic_54.png");
     private final ElementFragment fragment;
+    private BasicFilterMenu.Viewport viewport;
+    private Rect area;
 
     BasicFilterScreen(BasicFilterMenu menu, Inventory inventory,
         Component title) {
         super(menu, inventory, title);
-        imageHeight = 125 + menu.contentHeight;
         titleLabelX = 30;
         titleLabelY = 10;
-        inventoryLabelY = 31 + menu.contentHeight;
         FilterEdits edits = (control, index, value) -> {
             int button = menu.button(control, index, value);
             if (button < 0)
@@ -63,17 +63,41 @@ final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
 
     @Override
     protected void init() {
+        viewport = BasicFilterMenu.Viewport.fit(menu.contentHeight, height,
+            viewport == null ? 0 : viewport.scroll());
+        imageHeight = viewport.imageHeight();
+        inventoryLabelY = 31 + viewport.height();
+        menu.positionInventory(viewport.height());
         super.init();
-        var area = new Rect(leftPos + 9, topPos + 26, BasicFilterMenu.WIDTH,
-            menu.contentHeight);
-        fragment.place(area.x(), area.y(), area);
+        area = new Rect(leftPos + 9, topPos + 26, BasicFilterMenu.WIDTH,
+            viewport.height());
+        placeControls();
+    }
+
+    private void placeControls() {
+        fragment.place(area.x(), area.y() - viewport.scroll(), area);
+    }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double horizontal,
+        double vertical) {
+        if (!area.contains(x, y) || vertical == 0)
+            return super.mouseScrolled(x, y, horizontal, vertical);
+        if (!fragment.scroll(x, y, vertical) && viewport.maxScroll() > 0) {
+            int amount = (int) Math.copySign(
+                Math.max(1, Math.round(Math.abs(vertical) * 18)), vertical);
+            viewport = BasicFilterMenu.Viewport.fit(menu.contentHeight, height,
+                viewport.scroll() - amount);
+            placeControls();
+        }
+        return true;
     }
 
     @Override
     protected void renderBg(GuiGraphics g, float partialTick, int mouseX,
         int mouseY) {
         g.blit(CHEST, leftPos, topPos, 0, 0, imageWidth, 17);
-        int bottom = 30 + menu.contentHeight;
+        int bottom = 30 + viewport.height();
         for (int y = 17; y < bottom; y += 10)
             g.blit(CHEST, leftPos, topPos + y, 0, 5, imageWidth,
                 Math.min(10, bottom - y));
@@ -81,6 +105,16 @@ final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
         ElementDrawing.sprite(g, "slot",
             new Rect(leftPos + 7, topPos + 5, 18, 18));
         fragment.render(g, mouseX, mouseY);
+        if (viewport.maxScroll() > 0) {
+            int thumb = Math.min(area.height(), Math.max(5,
+                area.height() * area.height() / menu.contentHeight));
+            int top = area.y() + viewport.scroll() * (area.height() - thumb)
+                / viewport.maxScroll();
+            g.fill(area.right() + 1, area.y(), area.right() + 3, area.bottom(),
+                0xff8b8b8b);
+            g.fill(area.right() + 1, top, area.right() + 3, top + thumb,
+                0xff363636);
+        }
     }
 
     @Override
@@ -96,7 +130,8 @@ final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
-        return fragment.click(x, y, button) || super.mouseClicked(x, y, button);
+        return area.contains(x, y) && fragment.click(x, y, button)
+            || super.mouseClicked(x, y, button);
     }
 
     @Override

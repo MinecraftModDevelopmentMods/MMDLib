@@ -23,6 +23,19 @@ import zone.moddev.mc.lib.gui.layout.FilterPanelLayout;
 
 public final class BasicFilterMenu extends AbstractContainerMenu {
     public static final int WIDTH = 158;
+    public record Viewport(int height, int scroll, int maxScroll) {
+        public static Viewport fit(int content, int screenHeight, int scroll) {
+            // Reserve the header and inventory, plus four pixels of margin on
+            // each side.
+            int height = Math.min(content, Math.max(1, screenHeight - 125 - 8));
+            int max = content - height;
+            return new Viewport(height, Math.clamp(scroll, 0, max), max);
+        }
+
+        public int imageHeight() {
+            return 125 + height;
+        }
+    }
     public final ResourceLocation editor;
     public final FilterControl controls;
     public final int contentHeight;
@@ -129,13 +142,17 @@ public final class BasicFilterMenu extends AbstractContainerMenu {
                 return false;
             }
         });
-        for (int row = 0; row < 3; row++)
-            for (int col = 0; col < 9; col++)
-                addSlot(new Slot(inventory, 9 + row * 9 + col, 8 + col * 18,
-                    43 + contentHeight + row * 18));
-        for (int col = 0; col < 9; col++)
-            addSlot(
-                new Slot(inventory, col, 8 + col * 18, 101 + contentHeight));
+        for (int i = 0; i < 36; i++)
+            addSlot(new Slot(inventory, (i + 9) % 36, 8 + i % 9 * 18, 0));
+        positionInventory(contentHeight);
+    }
+
+    /**
+     * Client layout only. Slot indexes and inventory ownership never change.
+     */
+    public void positionInventory(int visibleHeight) {
+        for (int i = 0; i < 36; i++)
+            getSlot(i + 1).y = visibleHeight + (i < 27 ? 43 + i / 9 * 18 : 101);
     }
 
     public int button(FilterControl control, int entry, String value) {

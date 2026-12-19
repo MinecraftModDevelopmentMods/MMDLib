@@ -21,6 +21,22 @@ class HeldEditorTest {
     }
 
     @Test
+    void largeEditorScrollsWithoutMovingTheInventory() {
+        int content = layout(56).panel().height();
+        var top = BasicFilterMenu.Viewport.fit(content, 240, -18);
+        var bottom = BasicFilterMenu.Viewport.fit(content, 240,
+            Integer.MAX_VALUE);
+        assertEquals(232, top.imageHeight());
+        assertEquals(0, top.scroll());
+        assertEquals(top.height(), bottom.height());
+        assertEquals(content, bottom.height() + bottom.scroll());
+        var resized = BasicFilterMenu.Viewport.fit(content, 480,
+            bottom.scroll());
+        assertEquals(0, resized.scroll());
+        assertEquals(content, resized.height());
+    }
+
+    @Test
     void javaLayoutCompilesWithoutAnXmlDefinitionBeforeOpening() {
         var layout = layout(56);
         assertEquals(128, layout.actions().size());
