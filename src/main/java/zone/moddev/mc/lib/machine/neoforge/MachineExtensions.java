@@ -238,6 +238,9 @@ final class MachineExtensions {
         next.entrySet().removeIf(e -> original.get(e.getKey()) == e.getValue());
         var snapshots = new ArrayList<BlockSnapshot>();
         var applied = new ArrayList<BlockPos>();
+        // Temporary gaps must not detach torches or other supported blocks
+        // before the placement event accepts the entire rotation.
+        int staging = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
         boolean committed = false;
         try {
             for (var pos : next.keySet()) {
@@ -245,7 +248,7 @@ final class MachineExtensions {
                     return false;
                 snapshots
                     .add(BlockSnapshot.create(level.dimension(), level, pos));
-                if (!level.setBlock(pos, next.get(pos), Block.UPDATE_CLIENTS))
+                if (!level.setBlock(pos, next.get(pos), staging))
                     return false;
                 applied.add(pos);
             }
@@ -257,18 +260,27 @@ final class MachineExtensions {
                     e -> level.getBlockState(e.getKey()) != e.getValue()))
                 return false;
             committed = level.setBlock(origin, after, Block.UPDATE_ALL);
-            if (committed)
-                for (var pos : applied)
-                    level.updateNeighborsAt(pos, next.get(pos).getBlock());
-            if (committed)
+            if (committed) {
+                for (var pos : applied) {
+                    var current = next.get(pos);
+                    if (level.getBlockState(pos) != current)
+                        continue;
+                    level.updateNeighborsAt(pos, original.get(pos).getBlock());
+                    original.get(pos).updateIndirectNeighbourShapes(level, pos,
+                        Block.UPDATE_NEIGHBORS);
+                    current.updateNeighbourShapes(level, pos,
+                        Block.UPDATE_NEIGHBORS);
+                    current.updateIndirectNeighbourShapes(level, pos,
+                        Block.UPDATE_NEIGHBORS);
+                }
                 host.requests.schedule();
+            }
             return committed;
         } finally {
             if (!committed)
                 for (var pos : applied.reversed())
                     if (level.getBlockState(pos) == next.get(pos))
-                        level.setBlock(pos, original.get(pos),
-                            Block.UPDATE_ALL);
+                        level.setBlock(pos, original.get(pos), staging);
         }
     }
 

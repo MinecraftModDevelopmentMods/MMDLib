@@ -18,6 +18,8 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -213,6 +215,40 @@ public final class ConditionalExtensionTests {
                 && restored.hasExtension("cap")
                 && restored.hasExtension("vent"),
             "Unpack restores exactly the active footprint at the saved facing");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void cancelledRotationKeepsAttachedTorch(GameTestHelper h) {
+        var machine = place(h);
+        var level = h.getLevel();
+        machine.energy.setStored(300);
+        reconcile(h, machine);
+        var torch = machine.getBlockPos().east(2);
+        var state = Blocks.WALL_TORCH.defaultBlockState().setValue(
+            net.minecraft.world.level.block.WallTorchBlock.FACING,
+            Direction.EAST);
+        h.assertTrue(state.canSurvive(level, torch)
+            && level.setBlockAndUpdate(torch, state), "Torch on mast");
+        var player = h.makeMockServerPlayerInLevel();
+        player.setPos(Vec3.atCenterOf(machine.getBlockPos().west(2)));
+        java.util.function.Consumer<BlockEvent.EntityMultiPlaceEvent> veto = event -> {
+            if (event.getEntity() == player)
+                event.setCanceled(true);
+        };
+        NeoForge.EVENT_BUS.addListener(veto);
+        try {
+            h.assertTrue(
+                !WrenchActions.rotate(machine, player)
+                    && level.getBlockState(torch) == state
+                    && machine.hasExtension("shaft"),
+                "Veto keeps the mast and attached torch");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(veto);
+        }
+        h.assertTrue(
+            WrenchActions.rotate(machine, player) && level.isEmptyBlock(torch),
+            "Committed rotation updates support");
         h.succeed();
     }
 
