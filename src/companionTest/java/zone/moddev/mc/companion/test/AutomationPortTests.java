@@ -59,6 +59,32 @@ public final class AutomationPortTests {
     }
 
     @GameTest(template = "empty")
+    public static void paidBatchDoesNotCloseItsOwnPort(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = place(h);
+        var host = (DefinedMachineEntity) level.getBlockEntity(pos);
+        host.energy.setStored(32);
+        var inventory = host.resources.automation();
+        int index = inventory.index("extra");
+        var source = pos
+            .relative(inventory.group(index).world(RelativeFace.RIGHT));
+        level.setBlockAndUpdate(source, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity) level.getBlockEntity(source);
+        chest.setItem(0, new ItemStack(Items.STONE));
+        inventory.slots().setStackInSlot(
+            AutomationInventory.addonSlot(index, 0),
+            new ItemStack(Items.BLAZE_ROD));
+        h.runAfterDelay(22, () -> {
+            h.assertTrue(
+                chest.getItem(0).isEmpty() && host.items.inventory("extra")
+                    .getStackInSlot(0).is(Items.STONE)
+                    && host.energy.stored() == 28,
+                "Only the delivered item costs FE");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void reopenedPortInvalidatesCachedMiss(GameTestHelper h) {
         var level = h.getLevel();
         var pos = place(h);

@@ -361,19 +361,20 @@ public final class AutomationTransfers {
                         continue;
                 }
                 long reserved = cost * max;
-                if (reserved > 0 && (power == null || !power.reserve(reserved)))
+                var charge = reserved > 0 && power != null
+                    ? power.holdTransferCost(reserved)
+                    : null;
+                if (reserved > 0 && charge == null)
                     break;
-                int moved;
+                int moved = 0;
                 try {
                     moved = move(group, remote, inventory, direction, input,
                         pending, max, accepts, state);
-                } catch (RuntimeException failure) {
-                    inventory.refund(power, reserved);
+                } finally {
+                    if (charge != null)
+                        inventory.refund(power, charge.settle(cost * moved));
                     inventory.owner().setChanged();
-                    throw failure;
                 }
-                inventory.refund(power, reserved - cost * moved);
-                inventory.owner().setChanged();
                 if (input && !pending && moved == 0
                     && !pending(group.type(), state)
                     && remote instanceof Endpoint endpoint

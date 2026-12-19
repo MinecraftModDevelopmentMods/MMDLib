@@ -90,6 +90,51 @@ public class EnergyBuffer
     }
 
     private long stored;
+    private long held;
+
+    /** Conditions see committed energy even during a paid transfer. */
+    public long balance() {
+        return stored + Math.min(held, space());
+    }
+
+    /**
+     * Temporarily remove spendable energy without publishing a provisional
+     * charge. Settle synchronously, including on exceptional exits.
+     */
+    public TransferCharge holdTransferCost(long amount) {
+        if (amount <= 0 || amount > stored)
+            return null;
+        held = Math.addExact(held, amount);
+        stored -= amount;
+        return new TransferCharge(amount);
+    }
+
+    public final class TransferCharge {
+        private long amount;
+
+        private TransferCharge(long amount) {
+            this.amount = amount;
+        }
+
+        /**
+         * Return the unspent FE that a concurrent refill prevented restoring.
+         */
+        public long settle(long spent) {
+            if (amount == 0 || spent < 0 || spent > amount)
+                throw new IllegalStateException("Invalid transfer settlement");
+            long refund = amount - spent;
+            held -= amount;
+            amount = 0;
+            long restored = Math.min(refund, space());
+            stored += restored;
+            if (spent != 0 || restored != refund) {
+                changes.changed();
+                onChange.run();
+            }
+            return refund - restored;
+        }
+    }
+
     private long capacity;
     private long maxInsert;
     private long maxExtract;

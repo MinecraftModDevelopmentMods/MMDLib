@@ -4,6 +4,7 @@
   <automation>
     <port group="cargo" sides="front" mode="output"/>
     <port group="energy" sides="bottom"/>
+    <port group="extra" sides="right" mode="input" when="$energy.energy.stored &gt; 0"/>
   </automation>
   <extensions>
     <extension id="hopper" offset="0 1 0">

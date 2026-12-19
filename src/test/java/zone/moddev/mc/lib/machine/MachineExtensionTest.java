@@ -86,7 +86,7 @@ class MachineExtensionTest {
                     getClass().getClassLoader()),
                 new SourceRoot("test", directory, getClass().getClassLoader())))
             .get(ResourceLocation.parse("test:access_points"));
-        assertEquals(6, machine.behavior().automation().ports().size());
+        assertEquals(7, machine.behavior().automation().ports().size());
     }
 
     @Test

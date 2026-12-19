@@ -110,12 +110,12 @@ public final class BuiltinVisualVariables {
             .observedBy(energy == null
                 ? new ChangeSignal[0]
                 : new ChangeSignal[]{energy.changes()})
-            .add("stored", 0.0, () -> energy == null ? 0.0 : energy.stored())
+            .add("stored", 0.0, () -> energy == null ? 0.0 : energy.balance())
             .add("capacity", 0.0,
                 () -> energy == null ? 0.0 : energy.capacity())
             .add("fill", 0.0, () -> energy == null || energy.capacity() <= 0
                 ? 0.0
-                : Math.min(1.0, (double) energy.stored() / energy.capacity()));
+                : Math.min(1.0, (double) energy.balance() / energy.capacity()));
     }
 
     /**
