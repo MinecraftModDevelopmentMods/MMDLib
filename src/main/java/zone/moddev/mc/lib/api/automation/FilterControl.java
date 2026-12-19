@@ -68,7 +68,7 @@ public interface FilterControl extends Element {
     }
 
     /**
-     * An eight-by-two palette, storing the selected dye ID in the named field.
+     * A wrapping palette storing the selected dye ID in the named field.
      */
     class DyePalette implements FilterControl {
         private final String id;
@@ -92,8 +92,18 @@ public interface FilterControl extends Element {
             return id.hashCode();
         }
 
+        public static final int PITCH = 18;
+
+        public static int columns(int width) {
+            return Math.clamp(width / PITCH, 1, 8);
+        }
+
         public int[] measure(TextMeasure text) {
-            return new int[]{144, 36};
+            return measure(text, 8 * PITCH);
+        }
+
+        public int[] measure(TextMeasure text, int width) {
+            return new int[]{width, Math.ceilDiv(16, columns(width)) * PITCH};
         }
         public boolean edit(Edit edit) {
             if (edit.index() < 0 || edit.index() >= 16

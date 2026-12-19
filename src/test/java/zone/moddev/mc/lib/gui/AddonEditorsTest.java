@@ -40,6 +40,23 @@ class AddonEditorsTest {
     }
 
     @Test
+    void nestedPaletteWrapsWithinItsColumn() throws IOException {
+        var tier = AddonEditors.load(sources("""
+            <row id="settings">
+              <column id="colour"><dye-palette id="channel"/></column>
+              <samples id="samples" resource="mmdlib:items" count="3"/>
+            </row>
+            """)).get(ResourceLocation.parse("example:tier"));
+        var panel = FilterPanelLayout.of(tier.root(), 158);
+        var palette = panel.controls().get("channel");
+        assertEquals(77, palette.width());
+        assertEquals(4, FilterControl.DyePalette.columns(palette.width()));
+        assertEquals(72, palette.height());
+        assertEquals(palette.bottom(), panel.height());
+        assertEquals(palette.right() + 2, panel.controls().get("samples").x());
+    }
+
+    @Test
     void composedEditorReusesControlsAndLayout() throws IOException {
         var editors = AddonEditors.load(sources("""
             <include ref="mmdlib:basic_item_filter"/>

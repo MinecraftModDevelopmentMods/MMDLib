@@ -10,7 +10,15 @@ import net.minecraft.world.item.DyeColor;
 import zone.moddev.mc.lib.gui.layout.Rect;
 
 /** Shared dye palette for installed and held add-ons. */
-public record ChannelPicker(int x, int y, int pitch) {
+public record ChannelPicker(int x, int y, int pitch, int columns) {
+    public ChannelPicker(int x, int y, int pitch) {
+        this(x, y, pitch, 8);
+    }
+
+    public ChannelPicker {
+        if (columns < 1 || columns > 8)
+            throw new IllegalArgumentException("Invalid palette columns");
+    }
     private static final List<DyeColor> COLOURS = List.of(DyeColor.WHITE,
         DyeColor.LIGHT_GRAY, DyeColor.GRAY, DyeColor.BLACK, DyeColor.BROWN,
         DyeColor.RED, DyeColor.ORANGE, DyeColor.YELLOW, DyeColor.LIME,
@@ -18,8 +26,8 @@ public record ChannelPicker(int x, int y, int pitch) {
         DyeColor.PURPLE, DyeColor.MAGENTA, DyeColor.PINK);
 
     private Rect cell(int i) {
-        return new Rect(x + i % 8 * pitch, y + i / 8 * pitch, pitch - 1,
-            pitch - 1);
+        return new Rect(x + i % columns * pitch, y + i / columns * pitch,
+            pitch - 1, pitch - 1);
     }
 
     public DyeColor at(double mx, double my) {
