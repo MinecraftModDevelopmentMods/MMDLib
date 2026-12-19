@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 import net.neoforged.bus.api.IEventBus;
@@ -137,6 +138,13 @@ public final class ScreenRuntime {
             || !bound.get().blockEntityClass().isInstance(entity))
             return false;
         if (player instanceof ServerPlayer server) {
+            // A reachable part may be far from its controller. The client
+            // constructs the menu from the controller's block entity.
+            if (!anchor.equals(entity.getBlockPos())
+                && !server.serverLevel().getChunkSource().chunkMap
+                    .getPlayers(new ChunkPos(entity.getBlockPos()), false)
+                    .contains(server))
+                return false;
             long session = java.util.concurrent.ThreadLocalRandom.current()
                 .nextLong();
             var text = bound.get().screen().title();
