@@ -61,18 +61,26 @@ The file is read from the mod's bundled resources during mod construction,
 before registry events. It is not a server datapack reload entry: item, block,
 fluid, and entity types cannot be added by reloading this JSON later.
 
-Declare MMDLib as a required dependency in your NeoForge metadata. This checkout's
-mod ID is `mmdlib`, and its current version is `2.0.4`:
+This guide targets the MMDLib 2.1.0 API. Declare `mmdlib` as a required dependency
+in your NeoForge metadata. For a mod using the new machine and automation APIs,
+the following range starts at the planned 1.21.1 NeoForge release and stays
+within the 2.1 series.
 
 ```toml
 [[dependencies.example]]
 modId="mmdlib"
 type="required"
-versionRange="[2.0.0-alpha,)"
+versionRange="[2.1.0.121012+Neo,2.2.0)"
 ordering="AFTER"
 side="BOTH"
 ```
 
+For a local development build, use the [local Maven setup](local-development.md)
+and expand the exact selected version into the metadata range, for example
+`[2.1.0.121012-development]`. The local version can differ from the release tag.
+
+Recompile existing automation providers and follow the
+[add-on capability migration](inventory-automation.md#addon-item-capabilities).
 Also declare the usual NeoForge and Minecraft dependencies for your own mod.
 
 ## 2. Define the material
