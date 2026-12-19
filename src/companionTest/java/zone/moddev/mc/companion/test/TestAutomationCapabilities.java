@@ -1,20 +1,32 @@
 package zone.moddev.mc.companion.test;
 
-import java.util.*;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import net.minecraft.core.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.material.Fluids;
 
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.capabilities.*;
-import net.neoforged.neoforge.items.*;
+import net.neoforged.neoforge.capabilities.BlockCapability;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemStackHandler;
 
 import zone.moddev.mc.companion.CompanionMod;
-import zone.moddev.mc.lib.api.automation.*;
+import zone.moddev.mc.lib.api.automation.AddonCapabilities;
+import zone.moddev.mc.lib.api.automation.AddonSpec;
+import zone.moddev.mc.lib.api.automation.InventoryFilter;
+import zone.moddev.mc.lib.api.automation.ResourceGroup;
+import zone.moddev.mc.lib.api.automation.ResourceType;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 
 /**
@@ -55,6 +67,34 @@ public final class TestAutomationCapabilities {
                     .get().getDefaultInstance()
                     .getCapability(AddonCapabilities.FILTER),
             Items.FLINT);
+        var multi = new InventoryFilter() {
+            public ResourceType<?> resource(ItemStack stack) {
+                return ResourceType.ITEMS;
+            }
+            public boolean accepts(ItemStack stack, ResourceGroup<?> group) {
+                return supportsResource(stack, group.type());
+            }
+            public boolean supportsResource(ItemStack stack,
+                ResourceType<?> type) {
+                return type == ResourceType.ITEMS
+                    || type == ResourceType.FLUIDS;
+            }
+            public boolean matches(ItemStack stack, Object value,
+                HolderLookup.Provider registries) {
+                return !(value instanceof FluidStack fluid
+                    && fluid.is(Fluids.LAVA));
+            }
+            public ResourceLocation editorType(ItemStack stack) {
+                return ResourceLocation.parse("mmdlib_companion:multi");
+            }
+            public boolean hasConfiguration(ItemStack stack) {
+                return false;
+            }
+        };
+        event.registerItem(AddonCapabilities.ADDON, (stack, context) -> multi,
+            Items.BRICK);
+        event.registerItem(AddonCapabilities.FILTER, (stack, context) -> multi,
+            Items.BRICK);
         // This fixture deliberately exposes only the child-slot capability.
         event.registerItem(AddonCapabilities.FILTER,
             (stack,

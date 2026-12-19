@@ -383,8 +383,7 @@ public final class AutomationInventory {
             if (stack.isEmpty())
                 continue;
             var provider = stack.getCapability(AddonCapabilities.ADDON);
-            if (provider != null
-                && provider.resource(stack) == group(group).type()
+            if (provider != null && provider.accepts(stack, group(group))
                 && !provider.acceptsResource(stack, value,
                     owner.getLevel() == null
                         ? null

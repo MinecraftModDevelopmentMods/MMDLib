@@ -12,8 +12,10 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 
+import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -66,6 +68,21 @@ public final class AutomationRoleTests {
     private static void require(boolean condition, String message) {
         if (!condition)
             throw new AssertionError(message);
+    }
+
+    @GameTest(template = "empty")
+    public static void directFilterHonoursSecondaryResource(GameTestHelper h) {
+        var a = place(h).automation;
+        int tank = a.index("tank_0");
+        var filter = new ItemStack(Items.BRICK);
+        require(a.slots()
+            .insertItem(AutomationInventory.addonSlot(tank, 0), filter, false)
+            .isEmpty(), "Multi-resource filter accepts the tank");
+        require(
+            !a.acceptsResource(tank, new FluidStack(Fluids.LAVA, 1000))
+                && a.acceptsResource(tank, new FluidStack(Fluids.WATER, 1000)),
+            "Direct filter applies its rule to the secondary resource");
+        h.succeed();
     }
 
     @GameTest(template = "empty")
