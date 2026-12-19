@@ -179,7 +179,7 @@ registered by MMDLib itself.
 ## Addon item capabilities
 
 Use `AddonCapabilities.TRANSFER` to expose an `AddonSpec` for any transfer device. For example,
-a wireless transmitter can advertise `ResourceType.ENERGY`, `IoMode.OUTPUT`, its FE/t as the
+an energy exporter can advertise `ResourceType.ENERGY`, `IoMode.OUTPUT`, its FE/t as the
 batch size and an interval of one tick. The device's host still owns routing and installation.
 A transfer capability alone does not enable insertion in the inventory drawer or adjacent transfer scheduling.
 
@@ -193,7 +193,7 @@ register the old specification separately. Disabling every face preserves instal
 `FILTER` to allow direct and attached use. Register only `FILTER` for an attachment-only item.
 A direct filter restricts the entire group without claiming an input or output role.
 
-Energy groups accept passive add-ons and transfer devices such as wireless antennas.
+Energy groups accept passive add-ons and transfer devices such as energy exporters.
 Declare energy transfers with `filters=false`. Energy groups have no filter slots
 and reject direct filters. Use `ResourceType.supportsFilters()` to check this policy.
 When loading a save, MMDLib returns unsupported energy filters through add-on recovery.

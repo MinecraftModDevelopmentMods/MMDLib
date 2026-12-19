@@ -10,7 +10,7 @@ MMDLib packages below are relative to `zone.moddev.mc.lib`.
 | --- | --- |
 | Mod construction | Define fluids, data maps and custom machine ports before XML loads. |
 | Capability registration | Attach item and block providers to registered objects. |
-| Server tick | Run production, plan world changes and submit wireless endpoints. |
+| Server tick | Run production, plan world changes and register active area effects. |
 | Save, load and removal | Persist active work and settle outstanding reservations. |
 | Client setup and rendering | Register tooltips, projections and render helpers in client-only code. |
 
@@ -242,39 +242,53 @@ var port = new EnergyDistribution.Endpoint(10, sink.receiveEnergy(100, true),
 int sent = EnergyDistribution.distribute(List.of(port), budget, level.getGameTime());
 ```
 
-### Wireless links
+### Area effects
 
-For direct buffer transfers call the appropriate method once per participating
-server tick. Use the same channel key at both ends. MMDLib dispatches at the end
-of the level tick and returns rejected FE to the source buffer. The sender
-must persist any overflow if a callback filled that buffer during delivery.
+Share one `AreaEffect<K, V>` instance per effect. The key groups compatible
+blocks and the value carries the effect's data. For example, a heater can offer
+a temperature increase to nearby incubators. Register each participating block
+once in its server tick.
 
 ```java
-WirelessGrid.emit(host, channel, buffer, 16, 200, this::enabled,
-    excess -> automation.refund(buffer, excess));
-WirelessGrid.receive(host, channel, buffer, 16, 200, this::enabled);
+static final AreaEffect<String, Integer> HEAT = new AreaEffect<>();
+
+// In the heater
+HEAT.source(host, "incubation", bounds, 5, this::enabled);
+
+// In each incubator
+HEAT.target(host, "incubation", this::enabled, (sources, active) -> {
+    int boost = sources.stream().mapToInt(s -> s.value()).max().orElse(0);
+    setTemperatureBoost(boost);
+});
 ```
 
-Use `LinkedWirelessGrid` for sticky source selection and receiver telemetry.
-Keep a `LinkedWirelessGrid.Link` on each receiver. These are separate calls
-from the transmitter and receiver ticks.
+At the end of the level tick each enabled target gets the sources covering
+its block position, including an empty list when none match. Bounds include
+the minimum and exclude the maximum. Each target decides how to combine
+values or select a source. The optional final argument to `source` is a
+callback that runs after targets in its group, even when none match.
+For deferred work in that callback, recheck both `source.active()` and the
+target's `active` supplier. Keep these references only for this dispatch.
+
+### Energy delivery
+
+Use `EnergyTransfers.transfer(from, to, limit, active, overflow)` for a single
+delivery between buffers. The return value is the amount accepted. Persist
+any rejected FE that no longer fits in the source buffer. For an external
+`IEnergyStorage`, supply extraction and refund callbacks instead.
 
 ```java
-LinkedWirelessGrid.emit(host, channel, 200, 16, bounds, this::showReceivers,
-    n -> buffer.extractEnergy(n, false), rejected -> {
+EnergyTransfers.transfer(200, destination, n -> buffer.extractEnergy(n, false),
+    rejected -> {
         long restored = buffer.refundExtraction(rejected);
         if (restored < rejected) automation.refund(buffer, rejected - restored);
     }, this::enabled);
-
-LinkedWirelessGrid.receive(receiver, channel, 200, destination, link, receiver::enabled);
 ```
 
-Make the range cover the supplied bounds. The grid rechecks endpoint validity
-and returns rejected FE to the sender. Keep the refund callback usable even
-when the transmitter switches off. In this example the sender owns an
-`AutomationInventory` that persists outstanding refunds. Its normal transfer
-tick settles them. Hosts without that lifecycle must persist and retry any
-remainder themselves.
+Keep the refund callback usable even after deactivation. In this example
+the sender owns an `AutomationInventory` that persists outstanding refunds.
+Its normal transfer tick settles them. Hosts without that lifecycle must
+persist and retry any remainder themselves.
 
 ## Client presentation
 

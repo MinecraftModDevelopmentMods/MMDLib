@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import zone.moddev.mc.lib.api.capabilities.EnergyBuffer;
 
-class LinkedWirelessGridTest {
+class EnergyDeliveryTest {
     @Test
     void onlyAcceptedEnergyLeavesTheSender() {
         var source = new EnergyBuffer(100, 100);
@@ -22,7 +22,7 @@ class LinkedWirelessGridTest {
             }
         };
         assertEquals(7,
-            LinkedWirelessGrid.transfer(50, sink,
+            EnergyTransfers.transfer(50, sink,
                 n -> source.extractEnergy(n, false), source::refundExtraction,
                 () -> true));
         assertEquals(93, source.stored());
@@ -39,7 +39,7 @@ class LinkedWirelessGridTest {
         var active = new AtomicBoolean(true);
         source.onChange(() -> active.set(false));
         assertEquals(0,
-            LinkedWirelessGrid.transfer(30, sink,
+            EnergyTransfers.transfer(30, sink,
                 n -> source.extractEnergy(n, false), source::refundExtraction,
                 active::get));
         assertEquals(100, source.stored());
