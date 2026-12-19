@@ -230,6 +230,19 @@ public class EnergyBuffer
         return accepted;
     }
 
+    /**
+     * Reverse a rejected portion of a synchronous extraction, including its
+     * output statistics. Returns the amount restored. The caller owns any
+     * excess if another operation filled the space in the meantime.
+     */
+    public long refundExtraction(long amount) {
+        var rejected = java.math.BigInteger.valueOf(amount);
+        if (amount < 0 || rejected.compareTo(extracted) > 0)
+            throw new IllegalArgumentException("Invalid extraction refund");
+        extracted = extracted.subtract(rejected);
+        return refund(amount);
+    }
+
     @Override
     public int receiveEnergy(int toReceive, boolean simulate) {
         return (int) insert(Math.min(toReceive, maxInsert), simulate);

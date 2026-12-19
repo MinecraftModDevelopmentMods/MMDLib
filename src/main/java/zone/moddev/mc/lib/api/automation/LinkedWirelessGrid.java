@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
 import java.util.function.IntUnaryOperator;
 import java.util.stream.Collectors;
 
@@ -35,17 +36,22 @@ public final class LinkedWirelessGrid {
         public long totalReceived;
     }
     private record Source(BlockEntity host, Object color, int rate, AABB bounds,
-        IntUnaryOperator extract, BooleanSupplier valid, List<Sink> targets,
+        IntUnaryOperator extract, IntConsumer refund, BooleanSupplier valid,
+        List<Sink> targets,
         java.util.function.Consumer<java.util.Set<BlockPos>> report) {
     }
     private record Sink(BlockEntity host, Object color, int rate,
         IEnergyStorage storage, Link link, BooleanSupplier valid) {
     }
 
+    /**
+     * Register one tick of supply. The refund callback takes ownership of all
+     * rejected FE, even if the source became inactive after extraction.
+     */
     public static void emit(BlockEntity host, Object color, int rate, int range,
         AABB bounds,
         java.util.function.Consumer<java.util.Set<BlockPos>> targets,
-        IntUnaryOperator extract, BooleanSupplier valid) {
+        IntUnaryOperator extract, IntConsumer refund, BooleanSupplier valid) {
         if (!(host.getLevel() instanceof ServerLevel level))
             return;
         var frame = FRAMES.computeIfAbsent(level,
@@ -54,7 +60,8 @@ public final class LinkedWirelessGrid {
         frame.chunks
             .computeIfAbsent(new ChunkPos(host.getBlockPos()).toLong(),
                 ignored -> new ArrayList<>())
-            .add(new Source(host, color, rate, bounds, extract, valid,
+            .add(new Source(host, color, rate, bounds, extract,
+                java.util.Objects.requireNonNull(refund), valid,
                 new ArrayList<>(), targets));
     }
 
@@ -66,7 +73,15 @@ public final class LinkedWirelessGrid {
                 .add(new Sink(host, color, rate, storage, link, valid));
     }
 
-    private Source find(Sink sink) {
+    private static boolean active(ServerLevel level, BlockEntity host,
+        BooleanSupplier valid) {
+        return !host.isRemoved() && host.getLevel() == level
+            && level.hasChunkAt(host.getBlockPos())
+            && level.getBlockEntity(host.getBlockPos()) == host
+            && valid.getAsBoolean();
+    }
+
+    private Source find(ServerLevel level, Sink sink) {
         var pos = sink.host.getBlockPos();
         double best = Double.POSITIVE_INFINITY;
         Source nearest = null;
@@ -80,8 +95,8 @@ public final class LinkedWirelessGrid {
                     if (!java.util.Objects.equals(source.color, sink.color)
                         || !source.bounds.contains(pos.getX(), pos.getY(),
                             pos.getZ())
-                        || source.host.isRemoved()
-                        || !source.valid.getAsBoolean())
+                        || source.host == sink.host
+                        || !active(level, source.host, source.valid))
                         continue;
                     if (other.equals(sink.link.source))
                         return source;
@@ -112,9 +127,9 @@ public final class LinkedWirelessGrid {
             return;
         for (var sink : frame.receivers) {
             sink.link.received = 0;
-            var source = sink.host.isRemoved() || !sink.valid.getAsBoolean()
+            var source = !active(level, sink.host, sink.valid)
                 ? null
-                : frame.find(sink);
+                : frame.find(level, sink);
             sink.link.source = source == null
                 ? null
                 : source.host.getBlockPos();
@@ -123,6 +138,8 @@ public final class LinkedWirelessGrid {
         }
         for (var sources : frame.chunks.values()) {
             for (var source : sources) {
+                if (!active(level, source.host, source.valid))
+                    continue;
                 source.report.accept(
                     source.targets.stream().map(sink -> sink.host.getBlockPos())
                         .collect(Collectors.toUnmodifiableSet()));
@@ -131,19 +148,32 @@ public final class LinkedWirelessGrid {
                 for (int i = 0; i < size && budget > 0; i++) {
                     var sink = source.targets.get(
                         (int) Math.floorMod(level.getGameTime() + i, size));
-                    // All sinks are our own buffers. Debit only their
-                    // advertised space; credit only actual extraction.
-                    int space = sink.storage
-                        .receiveEnergy(Math.min(budget, sink.rate), true);
-                    if (space <= 0)
-                        continue;
-                    int extracted = source.extract.applyAsInt(space);
-                    sink.link.received = sink.storage.receiveEnergy(extracted,
-                        false);
-                    sink.link.totalReceived += sink.link.received;
-                    budget -= extracted;
+                    int delivered = transfer(Math.min(budget, sink.rate),
+                        sink.storage, source.extract, source.refund,
+                        () -> active(level, source.host, source.valid)
+                            && active(level, sink.host, sink.valid));
+                    sink.link.received = delivered;
+                    sink.link.totalReceived += delivered;
+                    budget -= delivered;
                 }
             }
         }
+    }
+    static int transfer(int limit, IEnergyStorage sink,
+        IntUnaryOperator extract, IntConsumer refund, BooleanSupplier valid) {
+        if (limit <= 0 || !valid.getAsBoolean())
+            return 0;
+        int space = Math.min(limit, sink.receiveEnergy(limit, true));
+        if (space <= 0 || !valid.getAsBoolean())
+            return 0;
+        int sent = extract.applyAsInt(space);
+        if (sent <= 0)
+            return 0;
+        int delivered = valid.getAsBoolean()
+            ? Math.clamp(sink.receiveEnergy(sent, false), 0, sent)
+            : 0;
+        if (delivered < sent)
+            refund.accept(sent - delivered);
+        return delivered;
     }
 }
