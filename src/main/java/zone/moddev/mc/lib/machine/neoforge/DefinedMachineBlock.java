@@ -250,14 +250,15 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
         super.onPlace(state, level, pos, previous, moved);
         if (level.isClientSide() || level.restoringBlockSnapshots)
             return;
-        // Packaged inputs have not been restored yet. The item transaction
-        // installs conditional parts, and direct world edits reconcile on load.
-        if (!extensions.isEmpty() && !state.is(previous.getBlock())
-            && !level.captureBlockSnapshots)
-            MachineExtensions.install(level, pos, state,
-                MachineExtensions.parts(state, pos).stream()
-                    .filter(part -> part.spec().when() == null).toList());
         if (level.getBlockEntity(pos) instanceof DefinedMachineEntity host) {
+            boolean restored = host.requests.restoredFootprint;
+            host.requests.restoredFootprint = false;
+            if (!restored && !extensions.isEmpty()
+                && !state.is(previous.getBlock())
+                && !level.captureBlockSnapshots)
+                MachineExtensions.install(level, pos, state,
+                    MachineExtensions.parts(state, pos).stream()
+                        .filter(part -> part.spec().when() == null).toList());
             host.completePlacement();
             if (state.is(previous.getBlock()) && state != previous
                 && host.definition.behavior().automation().declared())

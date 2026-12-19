@@ -340,11 +340,15 @@ public final class ConditionalExtensionTests {
         level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
         machine.energy.setStored(300);
         reconcile(h, machine);
+        h.assertTrue(machine.hasExtension("sign"), "Static part installed");
+        level.removeBlock(pos.above(2), false);
         level.removeBlock(pos.east().above(), false);
         level.setBlockAndUpdate(pos.south(), Blocks.STONE.defaultBlockState());
         h.assertTrue(WrenchActions.rotate(machine, player)
             && !machine.hasExtension("shaft") && !machine.hasExtension("cap"),
             "A broken group needs no clearance on rotation");
+        h.assertTrue(!machine.hasExtension("sign"),
+            "Rotation leaves the static part missing");
         level.removeBlock(pos.south(), false);
         reconcile(h, machine);
         h.assertTrue(WrenchActions.pickup(machine, player, wrench),
@@ -366,6 +370,8 @@ public final class ConditionalExtensionTests {
         h.assertTrue(
             !restored.hasExtension("shaft") && !restored.hasExtension("cap"),
             "Unpacking does not repair the group");
+        h.assertTrue(!restored.hasExtension("sign"),
+            "Unpacking leaves the static part missing");
         restored.energy.setStored(0);
         reconcile(h, restored);
         restored.energy.setStored(300);

@@ -1,6 +1,9 @@
 <machine xmlns="https://moddev.zone/mmdlib/machine" version="1"
          extends="mmdlib_companion:test/upgraded_fluid_still" name="Conditional Still">
   <extensions>
+    <extension id="sign" offset="0 2 0" break="extension" auto-repair="false">
+      <appearance model="minecraft:block/iron_block"/>
+    </extension>
     <extension id="panel" offset="0 0 -1" rotate="false" when="$energy.energy.capacity &gt; 0">
       <appearance invisible="true"/>
     </extension>

@@ -23,6 +23,8 @@ final class ExtensionRequests {
     private final Map<String, Boolean> requested = new HashMap<>();
     private final Set<String> installed = new HashSet<>();
     private final DefinedMachineEntity owner;
+    // Unpacking installs its complete approved footprint before onPlace.
+    boolean restoredFootprint;
     private VisualVariables variables;
     private final Map<String, ExtensionStatus> reported = new HashMap<>();
     final ChangeSignal changes = new ChangeSignal();

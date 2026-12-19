@@ -150,8 +150,7 @@ final class MachineExtensions {
         BlockState state, BlockPos origin) {
         var missing = new java.util.HashSet<String>();
         for (var part : parts(state, origin))
-            if (part.spec.when() != null
-                && !host.requests.shouldInstall(part.spec)
+            if (!host.requests.shouldInstall(part.spec)
                 && host.requests.active(part.spec)
                 && !part.present(host.getLevel()))
                 missing.add(part.spec.id());

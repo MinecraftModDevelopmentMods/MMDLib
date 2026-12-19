@@ -121,8 +121,8 @@ public final class MachinePackageItem extends Item {
         var broken = data.getCompound("broken_extensions").getAllKeys();
         var requested = MachineExtensions.parts(state, pos);
         if (block instanceof DefinedMachineBlock machineBlock
-            && machineBlock.extensions.stream()
-                .anyMatch(e -> e.when() != null)) {
+            && (!broken.isEmpty() || machineBlock.extensions.stream()
+                .anyMatch(e -> e.when() != null))) {
             // Validate against detached saved inputs. Never expose the
             // inventory
             // in the world before the placement event has accepted all cells.
@@ -205,6 +205,7 @@ public final class MachinePackageItem extends Item {
                     return InteractionResult.FAIL;
                 for (var part : footprint)
                     restored.requests.mark(part.spec(), true);
+                restored.requests.restoredFootprint = true;
                 restored.requests.schedule();
             }
             host.setChanged();
