@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
@@ -69,14 +70,32 @@ public final class MachineActor implements AutoCloseable {
             && mayInteract(pos) && level.getBlockState(pos) == expected;
     }
 
+    // The routing listener still claims matching interactions during preflight,
+    // but must not execute the held item's action. Nested probes restore the
+    // caller.
+    private static final ThreadLocal<FakePlayer> PROBING = new ThreadLocal<>();
+
+    static boolean probing(ServerPlayer player) {
+        return PROBING.get() == player;
+    }
+
     public boolean allowBlockUse(BlockHitResult hit) {
         var pos = hit.getBlockPos();
         if (!mayInteract(pos))
             return false;
-        var event = CommonHooks.onRightClickBlock(player,
-            InteractionHand.MAIN_HAND, pos, hit);
-        return !event.isCanceled() && !event.getUseBlock().isFalse()
-            && mayInteract(pos);
+        var previous = PROBING.get();
+        PROBING.set(player);
+        try {
+            var event = CommonHooks.onRightClickBlock(player,
+                InteractionHand.MAIN_HAND, pos, hit);
+            return !event.isCanceled() && !event.getUseBlock().isFalse()
+                && mayInteract(pos);
+        } finally {
+            if (previous == null)
+                PROBING.remove();
+            else
+                PROBING.set(previous);
+        }
     }
 
     @Override

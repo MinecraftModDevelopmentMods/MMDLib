@@ -85,6 +85,30 @@ public final class ConditionalExtensionTests {
     }
 
     @GameTest(template = "empty")
+    public static void useProbeDoesNotExecutePickup(GameTestHelper h) {
+        var machine = place(h);
+        var level = h.getLevel();
+        var pos = machine.getBlockPos();
+        reconcile(h, machine);
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos,
+            false);
+        var profile = new com.mojang.authlib.GameProfile(
+            java.util.UUID.randomUUID(), "WrenchProbe");
+        try (var actor = new MachineActor(level, profile, pos.west(),
+            new ItemStack(MMDLib.MMD_WRENCH.get()))) {
+            h.assertTrue(
+                actor.mayInteract(pos) && !actor.allowBlockUse(hit)
+                    && level.getBlockEntity(pos) == machine,
+                "A probe must never execute pickup");
+            net.neoforged.neoforge.common.CommonHooks.onRightClickBlock(
+                actor.player(), InteractionHand.MAIN_HAND, pos, hit);
+            h.assertTrue(level.isEmptyBlock(pos),
+                "A real interaction still executes after the probe");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void breakProbeLeavesControllerIntact(GameTestHelper h) {
         var machine = place(h);
         var level = h.getLevel();

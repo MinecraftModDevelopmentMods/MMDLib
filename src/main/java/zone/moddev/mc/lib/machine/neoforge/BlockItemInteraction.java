@@ -45,6 +45,7 @@ public interface BlockItemInteraction {
         event.setCancellationResult(net.minecraft.world.InteractionResult
             .sidedSuccess(level.isClientSide()));
         if (event.getEntity() instanceof ServerPlayer server
+            && !MachineActor.probing(server)
             && level.mayInteract(server, event.getPos()) && server.mayUseItemAt(
                 event.getPos(), event.getHitVec().getDirection(), stack))
             provider.perform(server, context);
