@@ -120,8 +120,7 @@ public final class AreaEffect<K, V> {
 
         void dispatch() {
             sources.forEach(this::match);
-            // Preserve registration order for consumers distributing a shared
-            // budget.
+            // Visit targets in registration order, independent of chunk order.
             for (var target : targets) {
                 if (!target.active.getAsBoolean())
                     continue;

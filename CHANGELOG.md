@@ -33,7 +33,7 @@
 - New services cover connected block discovery, incremental area scans,
   harvesting, protected interactions and persistent position cooldowns.
 - Added resource graphs, capacity reservations, priority-based energy distribution
-  and area effects. Energy transfers refund energy that a destination declines.
+  and area effects that match active blocks within each source’s bounds.
 - Mods can register fluid families and maintain typed data-map indexes on reload.
 
 ### Screens and rendering

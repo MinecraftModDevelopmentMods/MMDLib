@@ -271,26 +271,6 @@ callback that runs after targets in its group, even when none match.
 For deferred work in that callback, recheck both `source.active()` and the
 target's `active` supplier. Keep these references only for this dispatch.
 
-### Energy delivery
-
-Use `EnergyTransfers.transfer(from, to, limit, active, overflow)` for a single
-delivery between buffers. The return value is the amount accepted. Persist
-any rejected FE that no longer fits in the source buffer. For an external
-`IEnergyStorage`, supply extraction and refund callbacks instead.
-
-```java
-EnergyTransfers.transfer(200, destination, n -> buffer.extractEnergy(n, false),
-    rejected -> {
-        long restored = buffer.refundExtraction(rejected);
-        if (restored < rejected) automation.refund(buffer, rejected - restored);
-    }, this::enabled);
-```
-
-Keep the refund callback usable even after deactivation. In this example
-the sender owns an `AutomationInventory` that persists outstanding refunds.
-Its normal transfer tick settles them. Hosts without that lifecycle must
-persist and retry any remainder themselves.
-
 ## Client presentation
 
 Keep client registrations and renderers in client-only classes. The following

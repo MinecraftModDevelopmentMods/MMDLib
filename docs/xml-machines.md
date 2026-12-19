@@ -1595,15 +1595,15 @@ Pipe routing and rendering remain the transport mod's responsibility.
 ### Conditional extensions and atomic groups
 
 Use `when` on an extension to reserve a physical cell only while a machine
-input requests it. For example, a powered antenna can share a machine with
+input requests it. For example, a powered vent can share a machine with
 a two-block mast requested by a separate processor flag.
 
 ```xml
 <extensions>
-  <extension id="antenna" offset="0 1 0"
+  <extension id="vent" offset="0 1 0"
              when="$energy.energy.stored &gt; 0"
              required-for-processing="true">
-    <appearance model="example:block/antenna"/>
+    <appearance model="example:block/vent"/>
   </extension>
   <group id="mast" atomic="true" when="$processors.control.mast_installed">
     <extension id="shaft" offset="1 0 0">
@@ -1654,7 +1654,7 @@ intact. An inactive part imposes no placement or processing requirement.
 | `UNLOADED` | The target chunk is unavailable. |
 
 Appearance conditions and screen button `enabled-when` expressions can read
-`$extensions.antenna.status` (uppercase text), `.active`, `.present`,
+`$extensions.vent.status` (uppercase text), `.active`, `.present`,
 `.blocked` and `.ready`. Blocked includes both `BLOCKED` and `OBSTRUCTED`.
 A part is ready when inactive or present. The aggregate `$extensions.ready`
 checks all processing-required parts. For a warning light on the controller,
@@ -1662,7 +1662,7 @@ put this inside its appearance.
 
 ```xml
 <part id="warning" model="example:block/warning"
-      when="$extensions.antenna.blocked"/>
+      when="$extensions.vent.blocked"/>
 ```
 
 ## Physical shapes and portable machines
