@@ -308,7 +308,9 @@ var catalog = new ProjectedRecipeCatalog<MyRecipe>(this::readRecipes,
 var entries = catalog.entries();
 ```
 
-Read `entries()` after the client level is available. Recipe and tag updates invalidate the projection. Call
+Read `entries()` after the client level is available. Recipe and tag updates
+and client resource reloads invalidate the projection. The next access rebuilds
+the layout and translated text using the current packs and language. Call
 `ProjectedRecipeCatalog.invalidate()` after mod-specific data-map updates.
 Validate selections on the server. Keep JEI classes inside an optional
 integration and feed `entries` to `client.jei.GridRecipeCategory` during

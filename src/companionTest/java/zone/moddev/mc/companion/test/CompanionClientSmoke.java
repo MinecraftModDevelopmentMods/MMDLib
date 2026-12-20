@@ -1,10 +1,17 @@
 package zone.moddev.mc.companion.test;
 
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ReloadableResourceManager;
+import net.minecraft.util.Unit;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -20,6 +27,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -30,6 +38,8 @@ import zone.moddev.mc.companion.ProcessorEntity;
 import zone.moddev.mc.lib.MMDLib;
 import zone.moddev.mc.lib.client.MachineLoopSound;
 import zone.moddev.mc.lib.gui.client.MachineScreen;
+import zone.moddev.mc.lib.gui.client.recipe.ProjectedRecipeCatalog;
+import zone.moddev.mc.lib.gui.client.recipe.RecipeCatalog;
 import zone.moddev.mc.lib.gui.model.containers.PlayerInventoryElement;
 import zone.moddev.mc.lib.gui.runtime.ScreenRuntime;
 import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
@@ -41,6 +51,32 @@ import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
 @EventBusSubscriber(modid = CompanionMod.ID, value = Dist.CLIENT)
 public final class CompanionClientSmoke {
     private static final BlockPos POS = new BlockPos(0, 100, 0);
+
+    private static void verifyRecipeReload() {
+        var catalog = new ProjectedRecipeCatalog<String>(
+            level -> List.of("recipe"), String::compareTo,
+            entries -> List.of(new RecipeCatalog.Group(entries.getFirst(),
+                Component.empty(), ItemStack.EMPTY, List.of())),
+            (group, choice) -> false);
+        var before = catalog.groups();
+        if (before.isEmpty() || before != catalog.groups())
+            throw new AssertionError(
+                "Expected a cached projection in the active level");
+        // Exercise the actual listener without reloading the game's packs.
+        try (var resources = new ReloadableResourceManager(
+            PackType.CLIENT_RESOURCES)) {
+            MachineScreen.Registration.registerRecipeReload(
+                new RegisterClientReloadListenersEvent(resources));
+            resources
+                .createReload(Runnable::run, Runnable::run,
+                    CompletableFuture.completedFuture(Unit.INSTANCE), List.of())
+                .done().join();
+        }
+        var after = catalog.groups();
+        if (before == after || after.isEmpty() || after != catalog.groups())
+            throw new AssertionError(
+                "Client reload must rebuild the projection once in the same level");
+    }
 
     private static void verifyLoopUpdates(
         net.minecraft.world.level.block.entity.BlockEntity machine) {
@@ -184,8 +220,10 @@ public final class CompanionClientSmoke {
                 if (!menuRequested && entity != null && entity
                     .getType() == CompanionMod.MACHINES.get(stage).type.get()) {
                     menuRequested = true;
-                    if (stage == 0)
+                    if (stage == 0) {
+                        verifyRecipeReload();
                         verifyLoopUpdates(entity);
+                    }
                     mc.getSingleplayerServer().execute(() -> {
                         try {
                             var player = mc.getSingleplayerServer()

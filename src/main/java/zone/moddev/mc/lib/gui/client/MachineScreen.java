@@ -10,16 +10,19 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import zone.moddev.mc.lib.gui.ElementAction;
+import zone.moddev.mc.lib.gui.client.recipe.ProjectedRecipeCatalog;
 import zone.moddev.mc.lib.gui.layout.Rect;
 import zone.moddev.mc.lib.gui.layout.ScreenLayout;
 import zone.moddev.mc.lib.gui.model.Element;
@@ -259,6 +262,17 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
 
     @EventBusSubscriber(modid = "mmdlib", bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
     public static final class Registration {
+        @SubscribeEvent
+        public static void registerRecipeReload(
+            RegisterClientReloadListenersEvent event) {
+            // Catalogs cache resource-pack grids, font measurements and
+            // translated lines even when the level and recipe data are
+            // unchanged.
+            event.registerReloadListener(
+                (ResourceManagerReloadListener) resources -> ProjectedRecipeCatalog
+                    .invalidate());
+        }
+
         @SubscribeEvent
         public static void register(RegisterMenuScreensEvent event) {
             ScreenRuntime.textMeasure = text -> net.minecraft.client.Minecraft
