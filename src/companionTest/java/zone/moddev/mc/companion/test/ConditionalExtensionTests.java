@@ -637,6 +637,44 @@ public final class ConditionalExtensionTests {
     }
 
     @GameTest(template = "empty")
+    public static void brokenSignTracksObstructionsWithoutRepair(
+        GameTestHelper h) {
+        var level = h.getLevel();
+        var origin = h.absolutePos(new BlockPos(2, 2, 2));
+        // Keep the always-active north panel in the same chunk so it cannot
+        // independently schedule a cross-chunk status refresh.
+        var pos = (origin.getZ() & 15) < 2 ? origin.south(2) : origin;
+        var block = BuiltInRegistries.BLOCK.get(
+            ResourceLocation.parse("mmdlib_companion:test/conditional_still"));
+        level.setBlockAndUpdate(pos, block.defaultBlockState());
+        var machine = (DefinedMachineEntity) level.getBlockEntity(pos);
+        var sign = pos.above(2);
+        h.assertTrue(machine.hasExtension("sign"), "Sign starts installed");
+        level.removeBlock(sign, false);
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(
+                level.isEmptyBlock(sign) && machine.features.condition(
+                    "!$extensions.sign.present && !$extensions.sign.blocked"),
+                "The controller has published the broken sign");
+            level.setBlockAndUpdate(sign, Blocks.STONE.defaultBlockState());
+        });
+        h.runAfterDelay(30, () -> {
+            h.assertTrue(
+                machine.features.condition("$extensions.sign.blocked")
+                    && level.getBlockState(sign).is(Blocks.STONE),
+                "A later obstruction is reported without replacing it");
+            level.removeBlock(sign, false);
+        });
+        h.runAfterDelay(55, () -> {
+            h.assertTrue(
+                level.isEmptyBlock(sign) && machine.features.condition(
+                    "!$extensions.sign.blocked && !$extensions.sign.present"),
+                "Removing the obstruction clears the warning without restoring the sign");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void blockedVentPausesAndRecovers(GameTestHelper h) {
         var machine = place(h);
         var level = h.getLevel();

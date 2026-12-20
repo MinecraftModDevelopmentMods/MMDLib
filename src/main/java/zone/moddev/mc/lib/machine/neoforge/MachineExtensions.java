@@ -406,8 +406,9 @@ final class MachineExtensions {
                     // A broken group must never leave a partial structure
                     // behind.
                     retractOwned(level, batch, requests);
-                    if (attempt)
-                        requests.retryLater();
+                    // A non-repairing part still reports changes between
+                    // missing, obstructed and blocked, even far from the owner.
+                    requests.retryLater();
                     continue;
                 }
             }
