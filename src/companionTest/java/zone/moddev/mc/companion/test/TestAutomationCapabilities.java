@@ -73,6 +73,13 @@ public final class TestAutomationCapabilities {
             ResourceType.ENERGY, IoMode.INPUT, 100, 1, 0, false);
         event.registerItem(AddonCapabilities.TRANSFER,
             (stack, context) -> legacyRelay, Items.FLINT);
+        var exporter = new AddonSpec(
+            ResourceLocation.parse("mmdlib_companion:paid_export"),
+            ResourceType.ENERGY, IoMode.OUTPUT, 64, 1, 1, false);
+        event.registerItem(AddonCapabilities.TRANSFER,
+            (stack, context) -> exporter, Items.QUARTZ);
+        event.registerItem(AddonCapabilities.ADDON,
+            (stack, context) -> item -> ResourceType.ENERGY, Items.QUARTZ);
         var multi = new InventoryFilter() {
             public ResourceType<?> resource(ItemStack stack) {
                 return ResourceType.ITEMS;

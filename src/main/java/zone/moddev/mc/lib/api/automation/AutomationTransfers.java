@@ -332,9 +332,9 @@ public final class AutomationTransfers {
             if (!pending && Math.floorMod(level.getGameTime() + index,
                 spec.interval()) != 0)
                 continue;
-            int max = (int) Math.min(batch,
+            int budget = (int) Math.min(batch,
                 cost == 0 ? batch : power == null ? 0 : power.stored() / cost);
-            if (max <= 0)
+            if (budget <= 0)
                 continue;
             var filter = inventory.filter(g, c);
             var predicate = filter.getCapability(AddonCapabilities.FILTER);
@@ -360,6 +360,18 @@ public final class AutomationTransfers {
                     ? !group.mode(direction).canInsert()
                     : !group.mode(direction).canExtract()))
                     continue;
+                // Fresh exports can draw their payload and fee from the same
+                // store. Escrow already owns its payload. Keep the input budget
+                // independent for bidirectional modules.
+                int max = budget;
+                if (!pending && !input && cost > 0
+                    && group.exportsFrom(power)) {
+                    if (cost == Long.MAX_VALUE)
+                        continue;
+                    max = (int) Math.min(budget, power.stored() / (cost + 1));
+                    if (max <= 0)
+                        continue;
+                }
                 var transport = TRANSPORTS.get(group.type());
                 if (transport == null)
                     continue;

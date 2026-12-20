@@ -10,6 +10,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
+import zone.moddev.mc.lib.api.capabilities.EnergyBuffer;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
 import zone.moddev.mc.lib.api.capabilities.SideConfig;
@@ -30,6 +31,19 @@ public final class ResourceGroup<T> {
     private final String definitionKey;
     private String inventory = "";
     private String endpoint = "";
+    private EnergyBuffer energySource;
+
+    /** Identify the backing buffer even when a sided view wraps it. */
+    public ResourceGroup<T> energySource(EnergyBuffer buffer) {
+        if (type != ResourceType.ENERGY || port != null)
+            throw new IllegalStateException("Expected an unbound energy group");
+        energySource = Objects.requireNonNull(buffer);
+        return this;
+    }
+
+    boolean exportsFrom(EnergyBuffer buffer) {
+        return buffer != null && energySource == buffer;
+    }
     private Supplier<BlockPos> origin;
     private java.util.function.BooleanSupplier available = () -> true;
 

@@ -418,6 +418,11 @@ disabled. Outbound escrow first tries its previous destination, then other enabl
 with no accepting destination it remains saved. It retains its original direction and cost even
 if the module is removed, and cannot be reused as a new transfer with different settings.
 Refunds that do not fit the power buffer remain persisted and are retried when room is available.
+When exporting energy from the same buffer that pays the transfer fee, each new unit
+requires room in the budget for both the exported FE and its fee. XML ports and
+`MachineResources.energy` identify this buffer automatically. When binding an energy
+group manually, call `group.energySource(buffer)` before `bind` to identify its store.
+Previously extracted cargo only needs the fee on delivery.
 Capability implementations must obey the normal
 simulation/count contracts; no API can recover reliably from an external handler throwing after
 an undocumented partial mutation.

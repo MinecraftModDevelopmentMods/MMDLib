@@ -17,6 +17,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
+import zone.moddev.mc.lib.api.automation.AutomationTransfers;
 import zone.moddev.mc.lib.api.automation.ConfigurableAddon;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
@@ -142,6 +143,37 @@ public final class AutomationPortTests {
         state.tick(level, pos, level.random);
         h.assertTrue(cache.getCapability() != null,
             "Same-tick reopening clears the cached miss");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void energyExportsBudgetPayloadAndFee(GameTestHelper h) {
+        var host = PortingHooksTests.place(h, "test/paid_output");
+        var level = h.getLevel();
+        var target = host.getBlockPos().below();
+        level.setBlockAndUpdate(target,
+            BuiltInRegistries.BLOCK
+                .get(
+                    ResourceLocation.parse("mmdlib_companion:battery_workshop"))
+                .defaultBlockState());
+        var sink = (DefinedMachineEntity) level.getBlockEntity(target);
+        var inventory = host.resources.automation();
+        inventory.slots().setStackInSlot(
+            AutomationInventory.addonSlot(inventory.index("energy"), 0),
+            new ItemStack(Items.QUARTZ));
+        host.energy.setStored(64);
+        AutomationTransfers.tick(inventory, host.energy);
+        h.assertTrue(sink.energy.stored() == 32 && host.energy.stored() == 0,
+            "32 FE delivered and 32 FE spent on the transfer");
+        var payer = new zone.moddev.mc.lib.api.capabilities.EnergyBuffer(64,
+            64);
+        payer.setStored(64);
+        host.energy.setStored(64);
+        AutomationTransfers.tick(inventory, payer);
+        h.assertTrue(
+            sink.energy.stored() == 96 && host.energy.stored() == 0
+                && payer.stored() == 0,
+            "A separate payer permits the full batch");
         h.succeed();
     }
 

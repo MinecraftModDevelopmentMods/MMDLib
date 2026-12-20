@@ -315,6 +315,8 @@ public final class MachinePorts {
                 () -> active(id, port));
         if (!source.inventory().isEmpty())
             group.inventory(source.inventory());
+        if (source.type() == ResourceType.ENERGY)
+            group.energySource(host.energy);
         return group.bind(
             () -> extension == null
                 ? host.facing()

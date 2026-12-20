@@ -84,7 +84,8 @@ public final class MachineResources {
         EnergyBuffer storage) {
         check(group, 1, index -> Role.STORAGE);
         add(group, storage);
-        group.bind(facing, side -> storage.view(() -> group.mode(side)));
+        group.energySource(storage).bind(facing,
+            side -> storage.view(() -> group.mode(side)));
         return this;
     }
 
