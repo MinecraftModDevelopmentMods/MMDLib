@@ -269,6 +269,41 @@ public final class ConditionalExtensionTests {
     }
 
     @GameTest(template = "empty")
+    public static void savedEnergyReservesTheVentBeforePlacement(
+        GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(2, 2, 2));
+        var id = ResourceLocation
+            .parse("mmdlib_companion:test/conditional_still");
+        var item = MachineContent.item(id);
+        var stack = new ItemStack(item);
+        var saved = new CompoundTag();
+        saved.putLong("energy", 100L);
+        BlockItem.setBlockEntityData(stack, MachineContent.entityType(id),
+            saved);
+        var original = stack.copy();
+        var context = new DirectionalPlaceContext(level, pos, Direction.DOWN,
+            stack, Direction.UP);
+        level.setBlockAndUpdate(pos.above(), Blocks.STONE.defaultBlockState());
+        h.assertTrue(
+            !item.place(context).consumesAction()
+                && ItemStack.matches(stack, original) && level.isEmptyBlock(pos)
+                && level.getBlockState(pos.above()).is(Blocks.STONE)
+                && level.isEmptyBlock(pos.above(2))
+                && level.isEmptyBlock(pos.north(2)),
+            "The blocked vent preserves the saved stack and every footprint cell");
+        level.removeBlock(pos.above(), false);
+        h.assertTrue(
+            item.place(context).consumesAction() && stack.isEmpty()
+                && level
+                    .getBlockEntity(pos) instanceof DefinedMachineEntity machine
+                && machine.energy.stored() == 100
+                && machine.hasExtension("vent"),
+            "A clear footprint installs the vent immediately and restores energy");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void placementUsesConfiguredCapacity(GameTestHelper h) {
         var pos = h.absolutePos(new BlockPos(2, 2, 2));
         var level = h.getLevel();

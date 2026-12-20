@@ -7,6 +7,7 @@ import java.util.Set;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -99,9 +100,7 @@ final class MachineExtensions {
         var preview = (DefinedMachineEntity) block.newBlockEntity(origin,
             state);
         try {
-            var portable = preview.portable();
-            if (portable != null)
-                portable.placed(context.getItemInHand().copy());
+            applyPlacementData(context, preview);
             if (block.hasDynamicShape() && !controllerClear(level, preview))
                 return null;
             var planned = requested(state, origin, preview).stream()
@@ -110,6 +109,25 @@ final class MachineExtensions {
         } finally {
             preview.setRemoved();
         }
+    }
+
+    private static void applyPlacementData(BlockPlaceContext context,
+        DefinedMachineEntity preview) {
+        // Mirror BlockItem's server-side custom data merge and permissions,
+        // then its implicit components, before DefinedMachineItem restores
+        // portable contents. The preview stays detached from the world.
+        var level = context.getLevel();
+        var stack = context.getItemInHand();
+        var data = stack.get(DataComponents.BLOCK_ENTITY_DATA);
+        var player = context.getPlayer();
+        if (data != null && !data.isEmpty() && level.getServer() != null
+            && (!preview.onlyOpCanSetNbt()
+                || player != null && player.canUseGameMasterBlocks()))
+            data.loadInto(preview, level.registryAccess());
+        preview.applyComponentsFromItemStack(stack);
+        var portable = preview.portable();
+        if (portable != null)
+            portable.placed(stack.copy());
     }
 
     // Each ungrouped part is its own placement transaction.
