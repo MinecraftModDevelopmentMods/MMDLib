@@ -77,16 +77,23 @@ final class MachineExtensions {
     }
 
     static boolean needsPreview(DefinedMachineBlock block) {
-        return block.extensions.stream().anyMatch(e -> e.when() != null
-            || e.collision() && !e.appearance().shapes().isEmpty());
+        return block.hasDynamicShape()
+            || block.extensions.stream().anyMatch(e -> e.when() != null
+                || e.collision() && !e.appearance().shapes().isEmpty());
     }
 
-    private static List<Part> initial(BlockState state,
-        BlockPlaceContext context) {
+    static boolean controllerClear(Level level, DefinedMachineEntity preview) {
+        var pos = preview.getBlockPos();
+        return level.isUnobstructed(null, preview.shape(preview.facing())
+            .move(pos.getX(), pos.getY(), pos.getZ()));
+    }
+
+    static List<Part> placement(BlockPlaceContext context, BlockState state) {
         var origin = context.getClickedPos();
+        var level = context.getLevel();
         if (!(state.getBlock() instanceof DefinedMachineBlock block)
             || !needsPreview(block))
-            return parts(state, origin);
+            return placement(level, parts(state, origin), context.getPlayer());
         // Schema defaults are placeholders. Real capacity, initial slots and
         // processor values only exist on an initialized machine.
         var preview = (DefinedMachineEntity) block.newBlockEntity(origin,
@@ -95,8 +102,11 @@ final class MachineExtensions {
             var portable = preview.portable();
             if (portable != null)
                 portable.placed(context.getItemInHand().copy());
-            return requested(state, origin, preview).stream()
+            if (block.hasDynamicShape() && !controllerClear(level, preview))
+                return null;
+            var planned = requested(state, origin, preview).stream()
                 .map(p -> p.forOwner(preview)).toList();
+            return placement(level, planned, context.getPlayer());
         } finally {
             preview.setRemoved();
         }
@@ -152,11 +162,6 @@ final class MachineExtensions {
                 added.clear();
             }
         }
-    }
-
-    static List<Part> placement(BlockPlaceContext context, BlockState state) {
-        return placement(context.getLevel(), initial(state, context),
-            context.getPlayer());
     }
 
     static List<Part> requested(BlockState state, BlockPos pos,

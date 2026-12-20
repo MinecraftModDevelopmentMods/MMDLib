@@ -128,8 +128,9 @@ public final class MachinePackageItem extends Item {
         boolean shaped = block instanceof DefinedMachineBlock
             && block.hasDynamicShape();
         if (state.isAir() || !block.isEnabled(level.enabledFeatures())
-            || (!(block instanceof DefinedMachineBlock defined)
-                || defined.extensions.isEmpty())
+            || !shaped
+                && (!(block instanceof DefinedMachineBlock defined)
+                    || defined.extensions.isEmpty())
                 && block.getStateForPlacement(context) == null
             || !state.canSurvive(level, pos) || !shaped
                 && !level.isUnobstructed(state, pos, CollisionContext.empty()))
@@ -150,7 +151,7 @@ public final class MachinePackageItem extends Item {
         var requested = MachineExtensions.parts(state, pos);
         var planned = requested;
         if (block instanceof DefinedMachineBlock machineBlock
-            && (shaped || !broken.isEmpty()
+            && (!broken.isEmpty()
                 || MachineExtensions.needsPreview(machineBlock))) {
             // Validate against detached saved inputs. Never expose the
             // inventory
@@ -162,9 +163,8 @@ public final class MachinePackageItem extends Item {
             try {
                 preview.loadWithComponents(data.getCompound("machine").copy(),
                     level.registryAccess());
-                if (shaped && !level.isUnobstructed(null,
-                    preview.shape(state.getValue(machineBlock.facingProperty()))
-                        .move(pos.getX(), pos.getY(), pos.getZ())))
+                if (shaped
+                    && !MachineExtensions.controllerClear(level, preview))
                     return InteractionResult.FAIL;
                 requested = MachineExtensions.moving(state, pos, preview,
                     broken);

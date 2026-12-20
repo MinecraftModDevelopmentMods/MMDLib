@@ -9,6 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.block.state.BlockState;
 
 import zone.moddev.mc.lib.machine.definition.MachineDefinition;
 import zone.moddev.mc.lib.machine.feature.PortableProcessor;
@@ -41,8 +42,17 @@ public final class DefinedMachineItem extends BlockItem {
     }
 
     @Override
-    protected boolean placeBlock(BlockPlaceContext context,
-        net.minecraft.world.level.block.state.BlockState state) {
+    protected boolean canPlace(BlockPlaceContext context, BlockState state) {
+        // The footprint preview checks dynamic collision with the carried
+        // contents. Vanilla sees a full cube until the host exists.
+        if (state.getBlock().hasDynamicShape())
+            return !mustSurvive() || state.canSurvive(context.getLevel(),
+                context.getClickedPos());
+        return super.canPlace(context, state);
+    }
+
+    @Override
+    protected boolean placeBlock(BlockPlaceContext context, BlockState state) {
         var level = context.getLevel();
         var pos = context.getClickedPos();
         var footprint = MachineExtensions.placement(context, state);

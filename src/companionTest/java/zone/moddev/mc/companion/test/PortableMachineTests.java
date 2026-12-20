@@ -50,12 +50,27 @@ public final class PortableMachineTests {
                 && level.isEmptyBlock(pos),
             "Obstructed cap preserves the carried machine");
         level.removeBlock(pos.above(), false);
-        h.assertTrue(
-            item.place(context).consumesAction()
-                && level
-                    .getBlockEntity(pos) instanceof DefinedMachineEntity machine
-                && machine.hasExtension("cap"),
-            "The cap is installed during placement");
+        var chicken = net.minecraft.world.entity.EntityType.CHICKEN
+            .create(level);
+        chicken.setPos(Vec3.atBottomCenterOf(pos));
+        h.assertTrue(level.addFreshEntity(chicken),
+            "Place chicken in the plate");
+        try {
+            h.assertTrue(
+                !item.place(context).consumesAction() && stack.getCount() == 1
+                    && level.isEmptyBlock(pos)
+                    && level.isEmptyBlock(pos.above()),
+                "The plate cannot intersect an entity");
+            chicken.setPos(Vec3.atBottomCenterOf(pos).add(0, .25, 0));
+            h.assertTrue(
+                item.place(context).consumesAction()
+                    && level.getBlockEntity(
+                        pos) instanceof DefinedMachineEntity machine
+                    && machine.hasExtension("cap"),
+                "The occupied plate and cap fit around the chicken");
+        } finally {
+            chicken.discard();
+        }
         h.succeed();
     }
 
