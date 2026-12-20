@@ -421,6 +421,37 @@ public final class ConditionalExtensionTests {
     }
 
     @GameTest(template = "empty")
+    public static void withdrawnCapCanReturnAfterShaftObstruction(
+        GameTestHelper h) {
+        var machine = place(h);
+        var level = h.getLevel();
+        var shaft = machine.getBlockPos().east();
+        machine.energy.setStored(300);
+        reconcile(h, machine);
+        h.assertTrue(
+            machine.hasExtension("shaft") && machine.hasExtension("cap"),
+            "Initial group");
+        level.setBlockAndUpdate(shaft, Blocks.STONE.defaultBlockState());
+        reconcile(h, machine);
+        h.assertTrue(level.isEmptyBlock(shaft.above()),
+            "Withdraw the intact cap");
+        var saved = machine.saveWithoutMetadata(level.registryAccess());
+        machine.loadWithComponents(saved, level.registryAccess());
+        level.removeBlock(shaft, false);
+        reconcile(h, machine);
+        h.assertTrue(
+            machine.hasExtension("shaft") && machine.hasExtension("cap"),
+            "A withdrawn cap remains eligible across a save");
+        level.removeBlock(shaft.above(), false);
+        reconcile(h, machine);
+        reconcile(h, machine);
+        h.assertTrue(
+            !machine.hasExtension("shaft") && !machine.hasExtension("cap"),
+            "A genuinely broken cap still disables the group");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void mastWaitsForEveryCell(GameTestHelper h) {
         var machine = place(h);
         var level = h.getLevel();

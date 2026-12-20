@@ -1638,6 +1638,8 @@ cells and unloaded chunks. Unrelated blocks, fluids and replaceable plants
 are left intact. An upgrade can remain installed while its extension waits.
 With `auto-repair="false"`, an initial activation still waits for space, but
 a broken part stays missing until the condition turns off and on again.
+An intact sibling retracted by the controller can return with the group
+when an obstruction clears, even if that sibling disables auto-repair.
 
 Fresh placement checks the new controller's inputs. Rotation uses the current
 requests. Unpacking checks the saved inputs and facing before exposing any

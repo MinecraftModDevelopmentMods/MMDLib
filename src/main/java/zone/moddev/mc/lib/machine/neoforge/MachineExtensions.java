@@ -390,6 +390,10 @@ final class MachineExtensions {
                     new ArrayList<>())) {
                     // A broken group must never leave a partial structure
                     // behind.
+                    if (attempt)
+                        for (var part : batch)
+                            if (part.present(level))
+                                requests.retract(part.spec);
                     clearOwned(level, batch);
                     if (attempt)
                         requests.retryLater();

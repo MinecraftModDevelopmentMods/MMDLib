@@ -12,7 +12,7 @@
       <appearance model="minecraft:block/iron_block"/>
     </extension>
     <group id="mast" auto-repair="false" when="$energy.energy.stored &gt; 200" atomic="true" required-for-processing="true">
-      <extension id="shaft" offset="1 0 0"><appearance invisible="true"/></extension>
+      <extension id="shaft" offset="1 0 0" auto-repair="true"><appearance invisible="true"/></extension>
       <extension id="cap" offset="1 1 0"><appearance invisible="true"/></extension>
     </group>
   </extensions>

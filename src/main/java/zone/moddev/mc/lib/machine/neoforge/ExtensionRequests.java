@@ -22,6 +22,7 @@ final class ExtensionRequests {
     private final Map<String, VisualCondition> conditions = new HashMap<>();
     private final Map<String, Boolean> requested = new HashMap<>();
     private final Set<String> installed = new HashSet<>();
+    private final Set<String> retracted = new HashSet<>();
     private final DefinedMachineEntity owner;
     // Unpacking installs its complete approved footprint before onPlace.
     boolean restoredFootprint;
@@ -131,11 +132,19 @@ final class ExtensionRequests {
     // A blocked first activation must still be tried when auto-repair is
     // disabled.
     boolean shouldInstall(MachineExtension spec) {
-        return spec.autoRepair()
+        return spec.autoRepair() || retracted.contains(spec.id())
             || spec.when() != null && !installed.contains(spec.id());
     }
 
+    // An intact sibling withdrawn to keep a group atomic was never broken.
+    void retract(MachineExtension spec) {
+        if (!spec.autoRepair() && retracted.add(spec.id()))
+            owner.setChanged();
+    }
+
     void mark(MachineExtension spec, boolean present) {
+        if (retracted.remove(spec.id()))
+            owner.setChanged();
         if (spec.when() != null && !spec.autoRepair()
             && (present
                 ? installed.add(spec.id())
@@ -144,6 +153,11 @@ final class ExtensionRequests {
     }
 
     void save(CompoundTag metadata) {
+        if (!retracted.isEmpty()) {
+            var pending = new CompoundTag();
+            retracted.forEach(id -> pending.putBoolean(id, true));
+            metadata.put("retracted_extensions", pending);
+        }
         if (installed.isEmpty())
             return;
         var tag = new CompoundTag();
@@ -154,6 +168,12 @@ final class ExtensionRequests {
     void load(CompoundTag metadata) {
         requested.clear();
         installed.clear();
+        retracted.clear();
+        var pending = metadata.getCompound("retracted_extensions");
+        for (var spec : owner.definition.behavior().extensions())
+            if (spec.atomicGroup() != null && !spec.autoRepair()
+                && pending.getBoolean(spec.id()))
+                retracted.add(spec.id());
         var tag = metadata.getCompound("installed_extensions");
         for (var id : conditions.keySet())
             if (tag.getBoolean(id))
