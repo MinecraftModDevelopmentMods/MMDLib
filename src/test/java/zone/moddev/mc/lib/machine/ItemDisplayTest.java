@@ -159,7 +159,7 @@ class ItemDisplayTest {
         var file = directory.resolve("machine/pedestal.xml");
         String xml = """
             <machine xmlns="https://moddev.zone/mmdlib/machine" version="1" extends="mmdlib:base_machine" name="Pedestal">
-              <appearance preset="model" model="test:block/pedestal">
+              <appearance preset="model" model="minecraft:block/stone">
                 <item-display mode="pedestal" slot="exhibit/1" x="0.25" z="0.125"
                     bob="0.08" spin-ticks="160" emissive="true"/>
               </appearance>
