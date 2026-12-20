@@ -389,15 +389,19 @@ final class MachineExtensions {
             if (level.getBlockState(pos) != state)
                 return;
             var requests = host.requests;
-            if (batch.stream().anyMatch(p -> !level.hasChunkAt(p.pos))) {
+            boolean unloaded = batch.stream()
+                .anyMatch(p -> !level.hasChunkAt(p.pos));
+            if (unloaded)
                 requests.retryLater();
-                continue;
-            }
+            // End the activation even when some cells must be cleared later.
+            // clearOwned only touches loaded members of this group.
             if (!requests.active(batch.getFirst().spec)) {
                 clearOwned(level, batch);
                 batch.forEach(p -> requests.mark(p.spec, false));
                 continue;
             }
+            if (unloaded)
+                continue;
             if (!batch.stream().allMatch(p -> p.present(level))) {
                 boolean attempt = batch.stream().allMatch(
                     p -> p.present(level) || requests.shouldInstall(p.spec));

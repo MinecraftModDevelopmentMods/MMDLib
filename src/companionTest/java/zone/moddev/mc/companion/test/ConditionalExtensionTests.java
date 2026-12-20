@@ -366,6 +366,43 @@ public final class ConditionalExtensionTests {
     }
 
     @GameTest(template = "empty")
+    public static void deactivationResetsUnloadedGroup(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(2, 2, 2));
+        var id = ResourceLocation.parse("mmdlib_companion:test/remote_still");
+        level.setBlockAndUpdate(pos,
+            BuiltInRegistries.BLOCK.get(id).defaultBlockState());
+        var machine = (DefinedMachineEntity) level.getBlockEntity(pos);
+        machine.energy.setStored(100);
+        // Restore a previously installed group with only the local cell loaded.
+        var saved = machine.saveWithoutMetadata(level.registryAccess());
+        var installed = new CompoundTag();
+        installed.putBoolean("near", true);
+        installed.putBoolean("far", true);
+        saved.getCompound("mmdlib_machine").put("installed_extensions",
+            installed);
+        machine.loadWithComponents(saved, level.registryAccess());
+        level.setBlockAndUpdate(pos.above(), BuiltInRegistries.BLOCK
+            .get(id.withSuffix("_near")).defaultBlockState());
+        h.assertTrue(
+            machine.hasExtension("near") && !level.hasChunkAt(pos.east(4096)),
+            "Only the local group member is loaded");
+        machine.energy.setStored(0);
+        reconcile(h, machine);
+        h.assertTrue(level.isEmptyBlock(pos.above()),
+            "Loaded sibling retracts immediately");
+        machine.energy.setStored(100);
+        reconcile(h, machine);
+        var metadata = machine.saveWithoutMetadata(level.registryAccess())
+            .getCompound("mmdlib_machine");
+        h.assertTrue(
+            metadata.getCompound("installed_extensions").isEmpty()
+                && !level.hasChunkAt(pos.east(4096)),
+            "The new activation can retry both members without loading remote chunks");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void optionalArmWaitsAcrossMoves(GameTestHelper h) {
         var machine = place(h);
         var level = h.getLevel();
