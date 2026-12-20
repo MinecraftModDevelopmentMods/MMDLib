@@ -16,10 +16,12 @@ import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -118,6 +120,29 @@ public final class MachineEntityDisplays {
                     MachineContent.entityType(definition.id()),
                     context -> new BlockEntityRenderer<DefinedMachineEntity>() {
                         @Override
+                        public boolean shouldRenderOffScreen(
+                            DefinedMachineEntity machine) {
+                            // Section compilation normally assigns every
+                            // display
+                            // to the controller's section alone.
+                            for (var layer : layers)
+                                if (outsideSection(machine.getBlockPos(),
+                                    layer.origin(machine)))
+                                    return true;
+                            return false;
+                        }
+
+                        @Override
+                        public boolean shouldRender(
+                            DefinedMachineEntity machine, Vec3 camera) {
+                            for (var layer : layers)
+                                if (inRange(layer.origin(machine), camera,
+                                    getViewDistance()))
+                                    return true;
+                            return false;
+                        }
+
+                        @Override
                         public AABB getRenderBoundingBox(
                             DefinedMachineEntity machine) {
                             var bounds = new AABB(machine.getBlockPos());
@@ -130,12 +155,25 @@ public final class MachineEntityDisplays {
                         public void render(DefinedMachineEntity machine,
                             float partial, PoseStack pose,
                             MultiBufferSource buffers, int light, int overlay) {
+                            var camera = context
+                                .getBlockEntityRenderDispatcher().camera;
                             for (var layer : layers)
-                                layer.draw(machine, partial, pose, buffers,
-                                    light, overlay);
+                                if (camera == null || inRange(
+                                    layer.origin(machine), camera.getPosition(),
+                                    getViewDistance()))
+                                    layer.draw(machine, partial, pose, buffers,
+                                        light, overlay);
                         }
                     });
         }
+    }
+
+    static boolean outsideSection(BlockPos controller, BlockPos display) {
+        return SectionPos.asLong(controller) != SectionPos.asLong(display);
+    }
+
+    static boolean inRange(BlockPos display, Vec3 camera, int distance) {
+        return Vec3.atCenterOf(display).closerThan(camera, distance);
     }
 
     private static void addLayer(List<Layer> layers,
