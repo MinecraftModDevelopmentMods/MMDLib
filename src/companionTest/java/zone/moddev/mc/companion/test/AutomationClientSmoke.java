@@ -194,6 +194,41 @@ final class AutomationClientSmoke {
                 || popup.right() > screen.panelBounds().right())
                 throw new AssertionError(
                     "Filter floats over the panel and leaves player slots clear");
+            var probe = new MachineScreen(menu, mc.player.getInventory(),
+                screen.getTitle()) {
+                boolean dropped;
+
+                @Override
+                protected void slotClicked(
+                    net.minecraft.world.inventory.Slot slot, int index,
+                    int button, net.minecraft.world.inventory.ClickType type) {
+                    dropped |= index == -999;
+                }
+            };
+            probe.init(mc, screen.width, 480);
+            var tall = probe.addonBounds().orElseThrow();
+            if (tall.y() >= probe.guiTop())
+                throw new AssertionError(
+                    "Expected the tall filter to extend above the panel");
+            var carried = menu.getCarried();
+            try {
+                menu.setCarried(
+                    new ItemStack(net.minecraft.world.item.Items.STONE));
+                probe.mouseClicked(probe.guiLeft() + 2,
+                    probe.panelBounds().bottom() - 2, 0);
+                probe.mouseReleased(tall.x() + 3, tall.y() + 1, 0);
+                if (probe.dropped)
+                    throw new AssertionError(
+                        "Releasing on the filter dropped the carried item");
+                probe.mouseClicked(probe.guiLeft() + 2,
+                    probe.panelBounds().bottom() - 2, 0);
+                probe.mouseReleased(0, 0, 0);
+                if (!probe.dropped)
+                    throw new AssertionError(
+                        "Releasing outside the UI should still drop items");
+            } finally {
+                menu.setCarried(carried);
+            }
             Screenshot.grab(mc.gameDirectory, "automation-filter-grid.png",
                 mc.getMainRenderTarget(), m -> {
                 });

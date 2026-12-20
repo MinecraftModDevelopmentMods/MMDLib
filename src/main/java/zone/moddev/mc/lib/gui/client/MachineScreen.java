@@ -628,7 +628,9 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     @Override
     protected boolean hasClickedOutside(double x, double y, int left, int top,
         int button) {
-        return !drawers.contains(x, y)
+        // A drag can start in the inventory and end on a dialog above the
+        // panel.
+        return !addonDialog.contains(x, y) && !drawers.contains(x, y)
             && super.hasClickedOutside(x, y, left, top, button);
     }
 
