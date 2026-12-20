@@ -1,5 +1,6 @@
 package zone.moddev.mc.lib.gui.client;
 
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,12 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     public ScreenLayout layout;
     private final Drawers drawers;
     private final AddonDialog addonDialog;
+    // A control can close or move before mouse-up. Only presses that started
+    // in the native container may finish as inventory actions.
+    private enum Press {
+        DIALOG, DRAWER, ELEMENT
+    }
+    private final Map<Integer, Press> presses = new HashMap<>();
     private final NativeSlotRenderer nativeSlots = new NativeSlotRenderer();
     private ElementInput<Element, ElementBehavior> elementInput;
     private boolean behaviorsRemoved;
@@ -470,21 +477,26 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        presses.remove(button);
         updateLayout();
         updateBehaviors();
         if (addonDialog.click(mx, my, button)) {
+            presses.put(button, Press.DIALOG);
             elementInput.clearFocus();
             return true;
         }
-        if (elementInput.overlayOwner() != null)
-            return elementInput.click(mx, my, button);
-        if (drawers.click(mx, my, button)) {
+        if (elementInput.overlayOwner() == null
+            && drawers.click(mx, my, button)) {
+            presses.put(button, Press.DRAWER);
             elementInput.clearFocus();
             return true;
         }
         updateBehaviors();
-        return elementInput.click(mx, my, button)
-            || super.mouseClicked(mx, my, button);
+        if (elementInput.click(mx, my, button)) {
+            presses.put(button, Press.ELEMENT);
+            return true;
+        }
+        return super.mouseClicked(mx, my, button);
     }
 
     @Override
@@ -510,6 +522,7 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
 
     @Override
     public void removed() {
+        presses.clear();
         addonDialog.removed();
         drawers.removed();
         elementInput.removed();
@@ -578,27 +591,40 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx,
         double dy) {
-        if (addonDialog.controls != null
-            && addonDialog.controls.drag(x, y, button, dx, dy))
-            return true;
-        if (addonDialog.contains(x, y))
-            return true;
-        if (drawers.drag(x, y, button, dx, dy))
-            return true;
-        updateBehaviors();
-        return elementInput.drag(x, y, button, dx, dy)
-            || super.mouseDragged(x, y, button, dx, dy);
+        var press = presses.get(button);
+        if (press == null)
+            return super.mouseDragged(x, y, button, dx, dy);
+        switch (press) {
+            case DIALOG -> {
+                if (addonDialog.controls != null)
+                    addonDialog.controls.drag(x, y, button, dx, dy);
+            }
+            case DRAWER -> drawers.drag(x, y, button, dx, dy);
+            case ELEMENT -> {
+                updateBehaviors();
+                elementInput.drag(x, y, button, dx, dy);
+            }
+        }
+        return true;
     }
 
     @Override
     public boolean mouseReleased(double x, double y, int button) {
-        if (addonDialog.release(x, y, button))
-            return true;
-        if (drawers.release(x, y, button))
-            return true;
-        updateBehaviors();
-        return elementInput.release(x, y, button)
-            || super.mouseReleased(x, y, button);
+        var press = presses.remove(button);
+        if (press == null)
+            return super.mouseReleased(x, y, button);
+        switch (press) {
+            case DIALOG -> {
+                if (addonDialog.controls != null)
+                    addonDialog.controls.release(x, y, button);
+            }
+            case DRAWER -> drawers.release(x, y, button);
+            case ELEMENT -> {
+                updateBehaviors();
+                elementInput.release(x, y, button);
+            }
+        }
+        return true;
     }
 
     @Override

@@ -28,7 +28,6 @@ public final class AddonDialog {
     private long identity;
     private int scroll;
     private Rect bounds, back;
-    private boolean captured;
     ElementFragment controls;
 
     AddonDialog(MachineScreen screen, AddonSession session) {
@@ -197,7 +196,6 @@ public final class AddonDialog {
                 controls.cancelInteraction();
             return false;
         }
-        captured = true;
         if (back.contains(x, y))
             session.closeAddon();
         else if (controls != null)
@@ -227,15 +225,6 @@ public final class AddonDialog {
             scroll -= (int) (amount * 18);
             layout();
         }
-        return true;
-    }
-
-    boolean release(double x, double y, int button) {
-        if (!captured)
-            return false;
-        captured = false;
-        if (controls != null)
-            controls.release(x, y, button);
         return true;
     }
 

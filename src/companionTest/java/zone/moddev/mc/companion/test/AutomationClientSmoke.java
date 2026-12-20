@@ -228,6 +228,22 @@ final class AutomationClientSmoke {
             try {
                 menu.setCarried(
                     new ItemStack(net.minecraft.world.item.Items.STONE));
+                var drawer = automationBounds(probe);
+                if (!probe.mouseClicked(drawer.right() - 2, drawer.bottom() - 2,
+                    0))
+                    throw new AssertionError(
+                        "Expected a consumed drawer press");
+                probe.mouseReleased(0, 0, 0);
+                if (probe.dropped)
+                    throw new AssertionError(
+                        "Drawer release dropped the carried item");
+                probe.mouseClicked(tall.x() + 3, tall.y() + 1, 0);
+                probe.mouseClicked(tall.x() + 3, tall.y() + 1, 1);
+                probe.mouseReleased(0, 0, 1);
+                probe.mouseReleased(0, 0, 0);
+                if (probe.dropped)
+                    throw new AssertionError(
+                        "Overlapping dialog presses lost their releases");
                 probe.mouseClicked(probe.guiLeft() + 2,
                     probe.panelBounds().bottom() - 2, 0);
                 probe.mouseReleased(tall.x() + 3, tall.y() + 1, 0);
