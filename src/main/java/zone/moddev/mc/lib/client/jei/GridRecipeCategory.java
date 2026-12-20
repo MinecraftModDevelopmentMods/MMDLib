@@ -50,12 +50,14 @@ public final class GridRecipeCategory<T> extends AbstractRecipeCategory<T> {
         // A tag reload may invalidate a view after JEI indexed the recipe.
         if (!recipe.available())
             return;
-        for (var cell : recipe.itemCells())
-            builder
+        for (var cell : recipe.itemCells()) {
+            var slot = builder
                 .addSlot(RecipeIngredientRole.valueOf(cell.role().name()),
                     cell.x(), cell.y())
                 .addItemStacks(cell.stacks()).addRichTooltipCallback(
-                    (slot, tooltip) -> cell.notes().forEach(tooltip::add));
+                    (view, tooltip) -> cell.notes().forEach(tooltip::add));
+            JeiRecipeCounts.fit(slot, cell.stacks());
+        }
         for (var cell : recipe.fluidCells())
             builder
                 .addSlot(RecipeIngredientRole.valueOf(cell.role().name()),

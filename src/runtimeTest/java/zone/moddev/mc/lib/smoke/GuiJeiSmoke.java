@@ -4,6 +4,8 @@ import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.runtime.IJeiRuntime;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -172,6 +174,39 @@ public final class GuiJeiSmoke {
         var copper = recipes.stream()
             .filter(holder -> holder.id().getPath().equals("grinding/copper"))
             .findFirst().orElseThrow();
+        var bulkGrid = new GridRecipeCategory<>(type, category.getTitle(),
+            category.getIcon(), java.util.List.of(copper), holder -> bulk,
+            holder -> holder.id());
+        var layout = manager
+            .createRecipeLayoutDrawable(bulkGrid, copper,
+                runtime.getJeiHelpers().getFocusFactory().getEmptyFocusGroup())
+            .orElseThrow();
+        layout.setPosition(0, 0);
+        var slot = layout.getSlotUnderMouse(first.x() + 8, first.y() + 8)
+            .orElseThrow().slot();
+        if (slot.getDisplayedItemStack().orElseThrow().getCount() != 1024)
+            throw new AssertionError("JEI changed the bulk ingredient amount");
+        var client = Minecraft.getInstance();
+        var probe = new GuiGraphics(client,
+            client.renderBuffers().bufferSource()) {
+            float labelWidth;
+
+            @Override
+            public void renderFakeItem(ItemStack stack, int x, int y) {
+            }
+
+            @Override
+            public int drawString(Font font, String text, int x, int y,
+                int color, boolean shadow) {
+                if ("1024".equals(text))
+                    labelWidth = font.width(text) * pose().last().pose().m00();
+                return 0;
+            }
+        };
+        slot.draw(probe, false);
+        if (probe.labelWidth <= 0 || probe.labelWidth > 16.001f)
+            throw new AssertionError(
+                "JEI bulk count width: " + probe.labelWidth);
         var slots = manager
             .createRecipeLayoutDrawable(category, copper,
                 runtime.getJeiHelpers().getFocusFactory().getEmptyFocusGroup())

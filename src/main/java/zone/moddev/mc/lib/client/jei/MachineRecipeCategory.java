@@ -172,13 +172,15 @@ public final class MachineRecipeCategory
                         + (ghost ? ghostIndex : inputIndex));
                 switch (part) {
                     case MachineIngredient.ItemPart items -> {
-                        slot.addItemStacks(Arrays
-                            .stream(items.items().getItems())
+                        var stacks = Arrays.stream(items.items().getItems())
                             .map(stack -> stack.copyWithCount(items.count()))
-                            .toList());
+                            .toList();
+                        slot.addItemStacks(stacks);
                         if (ghost)
                             slot.setCustomRenderer(VanillaTypes.ITEM_STACK,
                                 ghostItems);
+                        else
+                            JeiRecipeCounts.fit(slot, stacks);
                     }
                     case MachineIngredient.FluidPart fluids -> {
                         for (var fluid : sources(fluids.fluids()))
@@ -220,8 +222,10 @@ public final class MachineRecipeCategory
                 var slot = slot(builder, RecipeIngredientRole.OUTPUT, outputX,
                     index++, recipeLayout.outputs());
                 switch (product) {
-                    case MachineProduct.ItemProduct item ->
+                    case MachineProduct.ItemProduct item -> {
                         slot.addItemStack(item.stack());
+                        JeiRecipeCounts.fit(slot, List.of(item.stack()));
+                    }
                     case MachineProduct.FluidProduct fluid -> {
                         slot.addFluidStack(fluid.fluid().fluid().value(),
                             fluid.fluid().amount(), fluid.fluid().components());
