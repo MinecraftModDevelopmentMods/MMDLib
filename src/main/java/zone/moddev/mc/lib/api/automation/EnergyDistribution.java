@@ -42,28 +42,26 @@ public final class EnergyDistribution {
             while (end < ports.size()
                 && ports.get(end).priority == ports.get(start).priority)
                 end++;
-            int size = end - start;
-            int offset = Math.floorMod(tick, size);
             int left = budget - moved;
-            int active = size;
-            for (int i = start; i < end; i++)
-                ports.get(i).share = 0;
-            while (left > 0 && active > 0) {
-                // Resolve caps before assigning indivisible FE, or the same
-                // peer can win two remainders.
-                int portion = Math.max(1, left / active);
-                active = 0;
-                for (int i = 0; i < size && left > 0; i++) {
-                    var port = ports.get(start + (i + offset) % size);
-                    int limit = port.endpoint.limit();
-                    if (port.share >= limit)
-                        continue;
-                    int grant = Math.min(limit - port.share, portion);
+            var active = new java.util.ArrayList<>(ports.subList(start, end));
+            active.removeIf(port -> port.endpoint.limit() == 0);
+            while (left > 0 && !active.isEmpty()) {
+                int portion = left / active.size();
+                if (portion == 0) {
+                    // Only peers with spare capacity participate in the
+                    // remainder rotation.
+                    int offset = Math.floorMod(tick, active.size());
+                    for (int i = 0; i < left; i++)
+                        active.get((i + offset) % active.size()).share++;
+                    break;
+                }
+                for (var port : active) {
+                    int grant = Math.min(port.endpoint.limit() - port.share,
+                        portion);
                     port.share += grant;
                     left -= grant;
-                    if (port.share < limit)
-                        active++;
                 }
+                active.removeIf(port -> port.share == port.endpoint.limit());
             }
             for (int i = start; i < end; i++) {
                 var port = ports.get(i);
