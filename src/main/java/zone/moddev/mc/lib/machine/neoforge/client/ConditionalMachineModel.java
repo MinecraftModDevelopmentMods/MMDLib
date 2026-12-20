@@ -240,9 +240,7 @@ public final class ConditionalMachineModel
             BlockState state, ModelData data) {
             if (state
                 .getBlock() instanceof zone.moddev.mc.lib.machine.neoforge.MachineExtensionBlock extension)
-                data = java.util.Objects.requireNonNullElse(
-                    level.getModelData(extension.controllerPos(state, pos)),
-                    ModelData.EMPTY);
+                data = extension.controllerModelData(level, state, pos);
             var child = originalModel.getModelData(level, pos, state, data);
             var values = data.get(MachineVisualState.VARIABLES);
             return values == null

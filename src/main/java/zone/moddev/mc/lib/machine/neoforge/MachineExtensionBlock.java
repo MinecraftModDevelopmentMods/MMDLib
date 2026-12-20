@@ -12,6 +12,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
@@ -26,6 +27,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
+import net.neoforged.neoforge.client.model.data.ModelData;
 import net.neoforged.neoforge.event.level.BlockEvent;
 
 import zone.moddev.mc.lib.machine.definition.MachineExtension;
@@ -34,6 +36,7 @@ import zone.moddev.mc.lib.machine.definition.MachineExtension;
 public final class MachineExtensionBlock extends Block {
     private final ResourceLocation controller;
     private final MachineExtension spec;
+    private final ExtensionVisuals distant;
 
     private final java.util.Map<Direction, VoxelShape> outline = new java.util.EnumMap<>(
         Direction.class);
@@ -61,12 +64,38 @@ public final class MachineExtensionBlock extends Block {
         super(properties(spec));
         this.controller = controller;
         this.spec = spec;
+        distant = spec.appearance().conditional()
+            && ExtensionVisuals.needsSnapshot(spec.offset())
+                ? new ExtensionVisuals()
+                : null;
         registerDefaultState(defaultBlockState()
             .setValue(BlockStateProperties.FACING, Direction.NORTH));
         for (var box : spec.appearance().shapes())
             MachineShapeState.rotate(box).forEach(
                 (face, shape) -> outline.merge(face, shape, Shapes::or));
     }
+    void updateVisuals(Level level, BlockPos base, ModelData data,
+        boolean removed) {
+        if (distant == null)
+            return;
+        if (removed)
+            distant.remove(level.getLightEngine(), base, data);
+        else
+            distant.publish(level.getLightEngine(), base, data);
+    }
+
+    public ModelData controllerModelData(BlockAndTintGetter region,
+        BlockState state, BlockPos pos) {
+        var base = controllerPos(state, pos);
+        if (distant != null) {
+            var data = distant.get(region.getLightEngine(), base);
+            if (data != ModelData.EMPTY)
+                return data;
+        }
+        return java.util.Objects.requireNonNullElse(region.getModelData(base),
+            ModelData.EMPTY);
+    }
+
     public BlockPos controllerPos(BlockState state, BlockPos pos) {
         return pos
             .subtract(spec.offset(state.getValue(BlockStateProperties.FACING)));

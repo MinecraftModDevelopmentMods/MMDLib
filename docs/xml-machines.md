@@ -1495,6 +1495,9 @@ overlaps in any allowed facing.
 Use the same appearance declarations as on the controller. The extension
 defaults to the `model` preset. It also supports `cube-front`, conditional
 `<part>` and `<face-overlay>` elements, and `<face-texture>` on a cube.
+These conditions use the controller's synchronized values even across distant
+render sections. If the client stops tracking the controller, the extension
+uses the default values until tracking resumes.
 An invisible base can still carry displays. Shapes use 0–16 coordinates,
 default to a full block and accept processor conditions. An unconditional
 extension shape may omit `id` and `when`.
