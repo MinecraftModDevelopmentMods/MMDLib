@@ -88,6 +88,29 @@ class BatchProcessorTest {
     }
 
     @Test
+    void orphanedProgressCannotPayForANewBatch() {
+        var saved = new Example();
+        saved.step();
+        saved.step();
+        var partial = saved.state();
+        partial.remove("batch");
+        var buffer = new EnergyBuffer(80, 80);
+        buffer.setStored(80);
+        var host = new Host(MachineInventory.builder()
+            .group("energy", StorageGroups.energy(buffer)).build());
+        var after = new Example(40);
+        after.initialize("test", host);
+        after.restore(partial);
+        after.ready = true;
+        after.tick(null);
+        assertEquals(1, after.batchProgress());
+        assertEquals(40, buffer.stored());
+        after.tick(null);
+        assertEquals(0, after.batchDuration());
+        assertEquals(0, buffer.stored());
+    }
+
+    @Test
     void resumesAtBlockedOutput() {
         var before = new Example();
         before.step();

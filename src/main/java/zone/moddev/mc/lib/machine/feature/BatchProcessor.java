@@ -94,6 +94,9 @@ public abstract class BatchProcessor extends StoredProcessor {
                 throw new IllegalStateException("Invalid batch");
             if (!hasOutputSpace(host, recipe))
                 return ProcessState.BLOCKED;
+            // Saved keys decode independently. Progress without a valid batch
+            // cannot be credited to a newly selected recipe.
+            state.set(elapsed, 0);
             state.set(batch, recipe);
             startBatch(host, recipe);
         }
