@@ -56,6 +56,10 @@ final class AutomationClientSmoke {
             screen.init(client, parent.width, parent.height);
             try {
                 checkEditorKeys(screen);
+                // Recipe viewers restore the original screen and menu.
+                screen.removed();
+                screen.init(client, parent.width, parent.height);
+                checkEditorKeys(screen);
                 // Click the inventory label without sending a slot packet.
                 var container = (AbstractContainerScreen<?>) screen;
                 int x = container.getGuiLeft() + 12;

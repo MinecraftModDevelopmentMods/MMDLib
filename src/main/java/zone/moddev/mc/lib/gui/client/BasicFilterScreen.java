@@ -21,7 +21,7 @@ import zone.moddev.mc.lib.gui.model.Element;
 final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
     private static final ResourceLocation CHEST = ResourceLocation
         .withDefaultNamespace("textures/gui/container/generic_54.png");
-    private final ElementFragment fragment;
+    private ElementFragment fragment;
     private int contentHeight;
     private BasicFilterMenu.Viewport viewport;
     private Rect area;
@@ -31,6 +31,9 @@ final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
         super(menu, inventory, title);
         titleLabelX = 30;
         titleLabelY = 10;
+    }
+
+    private ElementFragment createFragment() {
         FilterEdits edits = (control, index, value) -> {
             int button = menu.button(control, index, value);
             if (button < 0)
@@ -39,7 +42,7 @@ final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
                 button);
             return true;
         };
-        fragment = new ElementFragment(menu.controls, BasicFilterMenu.WIDTH,
+        return new ElementFragment(menu.controls, BasicFilterMenu.WIDTH,
             new ElementFragment.Host() {
                 public ResourceLocation screenId() {
                     return menu.editor;
@@ -64,6 +67,9 @@ final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
 
     @Override
     protected void init() {
+        // A recipe viewer can restore this same screen after removed().
+        if (fragment == null)
+            fragment = createFragment();
         // Translated labels can wrap a row that fit in the font-free menu
         // layout.
         contentHeight = fragment.height();
@@ -158,7 +164,10 @@ final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
 
     @Override
     public void removed() {
-        fragment.removed();
+        if (fragment != null) {
+            fragment.removed();
+            fragment = null;
+        }
         super.removed();
     }
 }
