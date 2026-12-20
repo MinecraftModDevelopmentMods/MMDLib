@@ -260,6 +260,9 @@ final class MachineExtensions {
 
     static boolean rotate(Level level, BlockPos origin, BlockState before,
         BlockState after, ServerPlayer player) {
+        // The controller can occupy different space even with no extensions.
+        if (!level.isUnobstructed(after, origin, CollisionContext.empty()))
+            return false;
         var old = parts(before, origin);
         if (old.isEmpty())
             return level.setBlock(origin, after, Block.UPDATE_ALL);

@@ -621,6 +621,42 @@ public final class ConditionalExtensionTests {
     }
 
     @GameTest(template = "empty")
+    public static void rotationChecksTheControllerBeforeMovingItsMast(
+        GameTestHelper h) {
+        var machine = place(h);
+        var level = h.getLevel();
+        var pos = machine.getBlockPos();
+        machine.energy.setStored(300);
+        machine.features
+            .findProcessor("still",
+                zone.moddev.mc.lib.machine.feature.RecipeProcessor.class)
+            .orElseThrow().pause();
+        reconcile(h, machine);
+        var original = machine.getBlockState();
+        var chicken = net.minecraft.world.entity.EntityType.CHICKEN
+            .create(level);
+        chicken.setPos(Vec3.atBottomCenterOf(pos).add(.25, 0, 0));
+        h.assertTrue(level.addFreshEntity(chicken),
+            "Place a chicken in the open east side of the controller");
+        try {
+            h.assertTrue(
+                !WrenchActions.rotate(machine)
+                    && machine.getBlockState() == original
+                    && machine.hasExtension("shaft")
+                    && level.isEmptyBlock(pos.south()),
+                "The proposed east wall would overlap the chicken");
+            chicken.setPos(Vec3.atBottomCenterOf(pos).add(-.25, 0, 0));
+            h.assertTrue(
+                WrenchActions.rotate(machine) && machine.hasExtension("shaft")
+                    && level.isEmptyBlock(pos.east()),
+                "A chicken clear of the east wall permits the entire rotation");
+        } finally {
+            chicken.discard();
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void rotationChecksTheActiveCapShape(GameTestHelper h) {
         var machine = place(h);
         var level = h.getLevel();

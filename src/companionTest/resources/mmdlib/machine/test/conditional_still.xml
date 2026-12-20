@@ -1,5 +1,8 @@
 <machine xmlns="https://moddev.zone/mmdlib/machine" version="1"
          extends="mmdlib_companion:test/upgraded_fluid_still" name="Conditional Still">
+  <shapes>
+    <shape id="front" bounds="0 0 0 16 16 4" when="$processors.still.paused"/>
+  </shapes>
   <extensions>
     <extension id="sign" offset="0 2 0" break="extension" auto-repair="false">
       <appearance model="minecraft:block/iron_block"/>
