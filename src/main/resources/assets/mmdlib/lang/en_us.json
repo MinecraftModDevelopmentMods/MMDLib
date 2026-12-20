@@ -87,6 +87,7 @@
   "jei.mmdlib.crushing": "Crackhammer",
   "jei.mmdlib.crushing.mined": "Also crushes drops when mining",
   "jei.mmdlib.machine.chance": "%s%% chance",
+  "jei.mmdlib.machine.quantity": "Quantity × %s",
   "jei.mmdlib.machine.not_consumed": "Not consumed",
   "jei.mmdlib.machine.required_fluid": "Requires %s mB",
   "jei.mmdlib.machine.energy": "%s FE",

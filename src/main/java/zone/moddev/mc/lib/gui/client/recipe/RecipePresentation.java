@@ -3,7 +3,6 @@ package zone.moddev.mc.lib.gui.client.recipe;
 import java.util.ArrayList;
 import java.util.List;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -62,8 +61,7 @@ public interface RecipePresentation {
         drawBackground(graphics);
         for (var item : items()) {
             graphics.renderItem(item.stack(), item.x(), item.y());
-            graphics.renderItemDecorations(Minecraft.getInstance().font,
-                item.stack(), item.x(), item.y());
+            RecipeAmounts.decorate(graphics, item.stack(), item.x(), item.y());
         }
     }
 

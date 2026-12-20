@@ -12,6 +12,8 @@ import zone.moddev.mc.lib.client.jei.GridRecipeCategory;
 import zone.moddev.mc.lib.gui.client.MachineScreen;
 import zone.moddev.mc.lib.gui.client.recipe.MachineRecipeView;
 import zone.moddev.mc.lib.gui.client.recipe.RecipeGrid;
+import zone.moddev.mc.lib.machine.ingredient.MachineIngredient;
+import zone.moddev.mc.lib.machine.recipe.MachineRecipe;
 
 /** Invoked only when JEI is present, through its registered runtime hooks. */
 public final class GuiJeiSmoke {
@@ -133,6 +135,19 @@ public final class GuiJeiSmoke {
      * water tag shows source water, not flowing water.
      */
     private static void checkMachineCategory(IJeiRuntime runtime) {
+        var bulk = new MachineRecipeView(
+            new MachineRecipe(java.util.Map.of("input",
+                java.util.List.of(new MachineIngredient.ItemPart(
+                    net.minecraft.world.item.crafting.Ingredient
+                        .of(Items.STONE),
+                    1024))),
+                java.util.Map.of(), 20),
+            RecipeGrid.DEFAULT);
+        var first = bulk.itemCells().getFirst();
+        if (bulk.tooltip(first.x(), first.y()).stream()
+            .noneMatch(line -> line.getString().contains("1024")))
+            throw new AssertionError(
+                "Bulk recipe tooltip lost the exact item count");
         var manager = runtime.getRecipeManager();
         var type = zone.moddev.mc.lib.client.jei.MachineRecipeCategory
             .recipeType(MachineRecipeTypeSmoke.GRINDING);

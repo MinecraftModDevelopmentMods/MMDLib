@@ -29,6 +29,15 @@ public final class MachineRecipeView implements RecipePresentation {
 
     public record ItemCell(int x, int y, Role role, List<ItemStack> stacks,
         List<Component> notes) {
+        public ItemCell {
+            if (!stacks.isEmpty() && stacks.getFirst().getCount() > 1) {
+                var lines = new ArrayList<Component>();
+                lines.add(Component.translatable("jei.mmdlib.machine.quantity",
+                    stacks.getFirst().getCount()));
+                lines.addAll(notes);
+                notes = List.copyOf(lines);
+            }
+        }
     }
     public record FluidCell(int x, int y, Role role, List<FluidStack> stacks,
         List<Component> notes) {
@@ -211,31 +220,15 @@ public final class MachineRecipeView implements RecipePresentation {
     @Override
     public void drawBackground(GuiGraphics graphics) {
         drawFrame(graphics);
-        var font = Minecraft.getInstance().font;
         for (var cell : fluidCells) {
             if (cell.stacks().isEmpty())
                 continue;
             var fluid = current(cell.stacks());
             RecipeFluidRenderer.draw(graphics, cell.x(), cell.y(), 16, 16,
                 fluid, 1);
-            String amount = Integer.toString(fluid.getAmount());
-            int width = font.width(amount);
-            float scale = amountScale(width);
-            var pose = graphics.pose();
-            pose.pushPose();
-            try {
-                pose.translate(cell.x() + 16, cell.y() + 16, 0);
-                pose.scale(scale, scale, 1);
-                graphics.drawString(font, amount, -width, -font.lineHeight,
-                    0xffffffff, true);
-            } finally {
-                pose.popPose();
-            }
+            RecipeAmounts.fluid(graphics, cell.x(), cell.y(),
+                fluid.getAmount());
         }
-    }
-
-    static float amountScale(int width) {
-        return width <= 16 ? 1f : 16f / width;
     }
 
     public void drawFrame(GuiGraphics graphics) {
