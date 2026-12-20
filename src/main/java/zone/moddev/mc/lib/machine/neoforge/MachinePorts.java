@@ -39,8 +39,9 @@ public final class MachinePorts {
     private final Map<String, Long> revisions = new LinkedHashMap<>();
     private final Map<String, Boolean> enabled = new LinkedHashMap<>();
 
-    // A lookup between refreshes can cache a transient result (including null).
-    private final Set<String> transientLookups = new java.util.HashSet<>();
+    // A face change or a transient lookup can leave a neighbour with a stale
+    // connection even when the group's overall availability hasn't changed.
+    private final Set<String> dirtyGroups = new java.util.HashSet<>();
 
     void watch(java.util.function.Supplier<VisualVariables> source) {
         for (var rule : rules.values()) {
@@ -70,8 +71,8 @@ public final class MachinePorts {
         for (var group : inventory.groups()) {
             boolean next = group.available();
             var before = enabled.put(group.id(), next);
-            boolean queried = transientLookups.remove(group.id());
-            if (before == null || before != next || rotated || queried) {
+            boolean dirty = dirtyGroups.remove(group.id());
+            if (before == null || before != next || rotated || dirty) {
                 if (!next || rotated)
                     revisions.merge(group.id(), 1L, Long::sum);
                 changed.add(group.origin(host.getBlockPos()));
@@ -236,7 +237,7 @@ public final class MachinePorts {
         var rule = rules.get(group.id());
         if (!host.getLevel().isClientSide
             && group.available() != enabled.getOrDefault(group.id(), false))
-            transientLookups.add(group.id());
+            dirtyGroups.add(group.id());
         return (side != null || rule.unsided())
             && group.mode(side) != IoMode.DISABLED;
     }
@@ -272,7 +273,12 @@ public final class MachinePorts {
                 .orElseThrow();
             groups.add(bind(source, rule));
         }
-        return inventory = new AutomationInventory(host, groups);
+        return inventory = new AutomationInventory(host, groups, group -> {
+            if (host.getLevel() != null && !host.getLevel().isClientSide) {
+                dirtyGroups.add(group.id());
+                host.requests.schedule();
+            }
+        });
     }
 
     private static String key(Port port) {

@@ -76,6 +76,31 @@ public final class AutomationPortTests {
     }
 
     @GameTest(template = "empty")
+    public static void reopenedExtensionNotifiesShapeNeighbours(
+        GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = place(h);
+        var state = level.getBlockState(pos);
+        var sides = MachinePorts.at(level, pos.above()).groups().get(1).sides();
+        sides.disabledFaces(java.util.Set.of(RelativeFace.TOP));
+        state.tick(level, pos, level.random);
+        var probe = pos.above(2);
+        level.setBlockAndUpdate(probe,
+            Blocks.OBSERVER.defaultBlockState().setValue(
+                net.minecraft.world.level.block.ObserverBlock.FACING,
+                Direction.DOWN));
+        h.assertTrue(
+            !level.getBlockTicks().hasScheduledTick(probe, Blocks.OBSERVER),
+            "Observer starts idle");
+        sides.disabledFaces(java.util.Set.of());
+        state.tick(level, pos, level.random);
+        h.assertTrue(
+            level.getBlockTicks().hasScheduledTick(probe, Blocks.OBSERVER),
+            "Reopening the port updates shapes at the extension");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void paidBatchDoesNotCloseItsOwnPort(GameTestHelper h) {
         var level = h.getLevel();
         var pos = place(h);

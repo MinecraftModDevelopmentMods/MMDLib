@@ -65,6 +65,13 @@ public final class AutomationInventory {
 
     public AutomationInventory(BlockEntity owner,
         List<ResourceGroup<?>> groups) {
+        this(owner, groups, group -> {
+        });
+    }
+
+    /** Schedule host-specific neighbour updates after a side policy changes. */
+    public AutomationInventory(BlockEntity owner, List<ResourceGroup<?>> groups,
+        Consumer<ResourceGroup<?>> sideChanged) {
         // World-interaction machines can have no automatable resources.
         if (groups.size() > MAX_GROUPS)
             throw new IllegalArgumentException("Group count");
@@ -100,6 +107,7 @@ public final class AutomationInventory {
                 if (owner.getLevel() != null)
                     owner.getLevel().invalidateCapabilities(
                         group.origin(owner.getBlockPos()));
+                sideChanged.accept(group);
             });
         }
         var inventories = new LinkedHashMap<String, ItemStorage>();
