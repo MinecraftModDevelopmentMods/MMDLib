@@ -20,6 +20,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
+import net.neoforged.neoforge.fluids.FluidStack;
+
 import zone.moddev.mc.lib.gui.layout.FlowLayout;
 import zone.moddev.mc.lib.gui.layout.Rect;
 import zone.moddev.mc.lib.gui.layout.TextMeasure;
@@ -512,10 +514,24 @@ public interface FilterControl extends Element {
                 return ItemStack.EMPTY;
             if (resource() == ResourceType.ITEMS)
                 return new ItemStack(BuiltInRegistries.ITEM.get(key));
-            if (resource() == ResourceType.FLUIDS)
-                return new ItemStack(
-                    BuiltInRegistries.FLUID.get(key).getBucket());
+            if (resource() == ResourceType.FLUIDS) {
+                var bucket = BuiltInRegistries.FLUID.get(key).getBucket();
+                return bucket == null ? ItemStack.EMPTY : new ItemStack(bucket);
+            }
             return ItemStack.EMPTY;
+        }
+
+        /** Fluid preview when this sample has no item representation. */
+        public FluidStack sampleFluid(CompoundTag configuration, int index) {
+            if (resource() != ResourceType.FLUIDS)
+                return FluidStack.EMPTY;
+            var key = ResourceLocation.tryParse(
+                configuration.getList(id(), Tag.TAG_STRING).getString(index));
+            return key == null
+                ? FluidStack.EMPTY
+                : BuiltInRegistries.FLUID.getOptional(key)
+                    .map(fluid -> new FluidStack(fluid, 1))
+                    .orElse(FluidStack.EMPTY);
         }
 
         /**
@@ -525,9 +541,12 @@ public interface FilterControl extends Element {
         public List<Component> sampleTooltip(CompoundTag configuration,
             int index) {
             var item = sampleDisplay(configuration, index);
-            return List.of(item.isEmpty()
+            if (!item.isEmpty())
+                return List.of(item.getHoverName());
+            var fluid = sampleFluid(configuration, index);
+            return List.of(fluid.isEmpty()
                 ? Component.translatable("screen.mmdlib.automation.sample")
-                : item.getHoverName());
+                : fluid.getHoverName());
         }
 
         public boolean edit(Edit edit) {

@@ -25,6 +25,8 @@ import zone.moddev.mc.companion.CompanionMod;
 import zone.moddev.mc.companion.ProcessorEntity;
 import zone.moddev.mc.lib.api.automation.AddonCapabilities;
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
+import zone.moddev.mc.lib.api.automation.FilterControl;
+import zone.moddev.mc.lib.api.automation.ResourceType;
 import zone.moddev.mc.lib.api.capabilities.ItemDistribution;
 import zone.moddev.mc.lib.api.capabilities.ItemStorage;
 import zone.moddev.mc.lib.common.item.BasicFilterMenu;
@@ -95,6 +97,36 @@ public final class AutomationRoleTests {
                     .configuration(player.getItemInHand(hand)) == null,
             "An edit hiding its own controls commits before closing");
         player.closeContainer();
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void fluidSampleWithoutAnItemHasAFluidPreview(
+        GameTestHelper h) {
+        var data = new net.minecraft.nbt.CompoundTag();
+        var entries = new net.minecraft.nbt.ListTag();
+        entries.add(net.minecraft.nbt.StringTag.valueOf("minecraft:water"));
+        data.put("samples", entries);
+        var samples = new FilterControl.Samples("samples", 1,
+            ResourceType.FLUIDS) {
+            @Override
+            public ItemStack sampleDisplay(net.minecraft.nbt.CompoundTag config,
+                int index) {
+                return ItemStack.EMPTY;
+            }
+        };
+        var fluid = samples.sampleFluid(data, 0);
+        require(
+            fluid.getFluid() == Fluids.WATER && samples.sampleTooltip(data, 0)
+                .getFirst().equals(fluid.getHoverName()),
+            "No bucket still shows the fluid and names it in the tooltip");
+        require(
+            new FilterControl.Samples("samples", 1, ResourceType.FLUIDS)
+                .sampleDisplay(data, 0).is(Items.WATER_BUCKET),
+            "Prefer the normal bucket when available");
+        data.remove("samples");
+        require(samples.sampleFluid(data, 0).isEmpty(),
+            "A cleared sample has no fluid preview");
         h.succeed();
     }
 
