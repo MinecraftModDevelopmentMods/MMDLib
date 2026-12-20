@@ -250,7 +250,8 @@ final class MachineExtensions {
         if (!(level
             .getBlockEntity(origin) instanceof DefinedMachineEntity host))
             return false;
-        for (var batch : batches(moving(after, origin, host, broken(host)))) {
+        var moving = moving(after, origin, host, broken(host));
+        for (var batch : batches(moving)) {
             boolean available = true;
             for (var part : batch) {
                 var pos = part.pos;
@@ -301,6 +302,7 @@ final class MachineExtensions {
                 return false;
             committed = level.setBlock(origin, after, Block.UPDATE_ALL);
             if (committed) {
+                recordMove(level, host, moving);
                 for (var pos : applied) {
                     var current = next.get(pos);
                     if (level.getBlockState(pos) != current)
@@ -322,6 +324,17 @@ final class MachineExtensions {
                     if (level.getBlockState(pos) == next.get(pos))
                         level.setBlock(pos, original.get(pos), staging);
         }
+    }
+
+    // Only eligible parts participate. A skipped target is a withdrawal,
+    // whereas a part already broken before the move stays broken.
+    static void recordMove(Level level, DefinedMachineEntity host,
+        List<Part> moving) {
+        for (var part : moving)
+            if (part.present(level))
+                host.requests.mark(part.spec, true);
+            else
+                host.requests.retract(part.spec);
     }
 
     // A direct block-state rotation bypasses the wrench transaction. Its new
@@ -348,9 +361,11 @@ final class MachineExtensions {
                     && batch.stream()
                         .noneMatch(p -> missing.contains(p.spec.id()))
                     && batch.stream().anyMatch(p -> moved.stream()
-                        .anyMatch(old -> old.spec == p.spec)))
+                        .anyMatch(old -> old.spec == p.spec))) {
                     installBatch(level, origin, after, batch,
                         new ArrayList<>());
+                    recordMove(level, host, batch);
+                }
             }
         }
         level.scheduleTick(origin, after.getBlock(), 1);

@@ -230,10 +230,11 @@ public final class ConditionalExtensionTests {
             ResourceLocation.parse("mmdlib_companion:test/conditional_still"));
         var context = new DirectionalPlaceContext(level, pos, Direction.DOWN,
             new ItemStack(block), Direction.UP);
-        level.setBlockAndUpdate(pos.north(), Blocks.STONE.defaultBlockState());
+        var panel = pos.north(2);
+        level.setBlockAndUpdate(panel, Blocks.STONE.defaultBlockState());
         h.assertTrue(block.getStateForPlacement(context) == null,
             "Capacity requests the fixed panel immediately");
-        level.removeBlock(pos.north(), false);
+        level.removeBlock(panel, false);
         level.setBlockAndUpdate(pos.above(), Blocks.STONE.defaultBlockState());
         h.assertTrue(block.getStateForPlacement(context) != null,
             "An empty buffer does not reserve the vent");
@@ -359,9 +360,68 @@ public final class ConditionalExtensionTests {
         level.removeBlock(pos, false);
         h.assertTrue(level.isEmptyBlock(pos.south())
             && level.isEmptyBlock(pos.south().above())
-            && level.isEmptyBlock(pos.north())
+            && level.isEmptyBlock(pos.north(2))
             && level.isEmptyBlock(pos.above()), "No orphan parts");
         h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void optionalArmWaitsAcrossMoves(GameTestHelper h) {
+        var machine = place(h);
+        var level = h.getLevel();
+        var pos = machine.getBlockPos();
+        machine.energy.setStored(150);
+        reconcile(h, machine);
+        h.assertTrue(machine.hasExtension("tip"), "Initial arm");
+        var target = pos.west().south();
+        level.setBlockAndUpdate(target, Blocks.STONE.defaultBlockState());
+        h.assertTrue(WrenchActions.rotate(machine), "Optional arm can wait");
+        checkWaitingArm(h, machine, target);
+
+        target = pos.west().north();
+        level.setBlockAndUpdate(target, Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, machine.getBlockState()
+            .rotate(net.minecraft.world.level.block.Rotation.CLOCKWISE_90));
+        checkWaitingArm(h, machine, target);
+
+        var player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.setPos(Vec3.atCenterOf(pos.west(2)));
+        var hand = InteractionHand.MAIN_HAND;
+        var wrench = new ItemStack(MMDLib.MMD_WRENCH.get());
+        player.setItemInHand(hand, wrench);
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        h.assertTrue(WrenchActions.pickup(machine, player, wrench), "Pickup");
+        var bag = player.getInventory();
+        var parcel = BuiltInRegistries.ITEM.get(MachineContent.PACKAGE);
+        var packed = bag.removeItemNoUpdate(bag.findSlotMatchingItem(bag.items
+            .stream().filter(s -> s.is(parcel)).findFirst().orElseThrow()));
+        player.setItemInHand(hand, packed);
+        level.setBlockAndUpdate(target, Blocks.STONE.defaultBlockState());
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos.below()), Direction.UP,
+            pos.below(), false);
+        h.assertTrue(
+            packed.useOn(new UseOnContext(player, hand, hit)).consumesAction(),
+            "Unpack with a blocked optional arm");
+        checkWaitingArm(h, (DefinedMachineEntity) level.getBlockEntity(pos),
+            target);
+        h.succeed();
+    }
+
+    private static void checkWaitingArm(GameTestHelper h,
+        DefinedMachineEntity machine, BlockPos target) {
+        var level = h.getLevel();
+        reconcile(h, machine);
+        h.assertTrue(level.getBlockState(target).is(Blocks.STONE)
+            && level.isEmptyBlock(target.above())
+            && !machine.hasExtension("tip"), "Blocked arm stays withdrawn");
+        var saved = machine.saveWithoutMetadata(level.registryAccess());
+        machine.loadWithComponents(saved, level.registryAccess());
+        level.removeBlock(target, false);
+        reconcile(h, machine);
+        h.assertTrue(
+            machine.hasExtension("base") && machine.hasExtension("tip"),
+            "Unblocked arm returns without cycling its condition");
     }
 
     @GameTest(template = "empty")

@@ -227,8 +227,7 @@ public final class MachinePackageItem extends Item {
                 if (!MachineExtensions.moving(state, pos, restored, broken)
                     .equals(requested))
                     return InteractionResult.FAIL;
-                for (var part : footprint)
-                    restored.requests.mark(part.spec(), true);
+                MachineExtensions.recordMove(level, restored, requested);
                 restored.requests.restoredFootprint = true;
                 restored.requests.schedule();
             }

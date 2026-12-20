@@ -136,7 +136,7 @@ final class ExtensionRequests {
             || spec.when() != null && !installed.contains(spec.id());
     }
 
-    // An intact sibling withdrawn to keep a group atomic was never broken.
+    // Intact parts withdrawn for a move or an atomic group can return.
     void retract(MachineExtension spec) {
         if (!spec.autoRepair() && retracted.add(spec.id()))
             owner.setChanged();
@@ -171,8 +171,7 @@ final class ExtensionRequests {
         retracted.clear();
         var pending = metadata.getCompound("retracted_extensions");
         for (var spec : owner.definition.behavior().extensions())
-            if (spec.atomicGroup() != null && !spec.autoRepair()
-                && pending.getBoolean(spec.id()))
+            if (!spec.autoRepair() && pending.getBoolean(spec.id()))
                 retracted.add(spec.id());
         var tag = metadata.getCompound("installed_extensions");
         for (var id : conditions.keySet())
