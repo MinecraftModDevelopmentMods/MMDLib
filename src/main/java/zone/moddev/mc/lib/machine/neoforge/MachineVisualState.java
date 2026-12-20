@@ -25,7 +25,7 @@ public final class MachineVisualState {
     public static final ModelProperty<Map<String, Object>> VARIABLES = new ModelProperty<>();
     private final VisualVariables variables;
     private final Map<String, Object> defaults;
-    private final List<VisualCondition> conditions;
+    private final Map<String, VisualCondition> conditions;
     private final Set<String> referenced;
     private Map<String, Object> lastSent = Map.of();
     private Map<String, Object> clientSnapshot;
@@ -40,9 +40,10 @@ public final class MachineVisualState {
         List<String> conditions) {
         this.variables = variables;
         defaults = variables.defaults();
-        this.conditions = conditions.stream()
-            .map(text -> VisualCondition.compile(text, defaults)).toList();
-        referenced = this.conditions.stream()
+        this.conditions = conditions.stream().distinct()
+            .collect(Collectors.toUnmodifiableMap(text -> text,
+                text -> VisualCondition.compile(text, defaults)));
+        referenced = this.conditions.values().stream()
             .flatMap(condition -> condition.variables().stream())
             .collect(Collectors.toUnmodifiableSet());
         clientSnapshot = defaults;
@@ -142,7 +143,12 @@ public final class MachineVisualState {
     }
 
     public void read(CompoundTag tag, BlockEntity entity) {
-        if (apply(tag)) {
+        readChanges(tag, entity);
+    }
+
+    Set<String> readChanges(CompoundTag tag, BlockEntity entity) {
+        var changed = applyChanges(tag);
+        if (!changed.isEmpty()) {
             entity.requestModelDataUpdate();
             var level = entity.getLevel();
             if (level != null && level.isClientSide)
@@ -150,6 +156,7 @@ public final class MachineVisualState {
                     entity.getBlockState(), entity.getBlockState(),
                     Block.UPDATE_CLIENTS);
         }
+        return changed;
     }
 
     /**
@@ -157,6 +164,12 @@ public final class MachineVisualState {
      * refreshing.
      */
     public boolean apply(CompoundTag tag) {
+        return !applyChanges(tag).isEmpty();
+    }
+
+    // Keep the latest values for newly tracked sections even if no model
+    // switches. Each extension can invalidate just its own affected geometry.
+    Set<String> applyChanges(CompoundTag tag) {
         var values = new HashMap<>(defaults);
         for (String name : referenced) {
             Object value = switch (VisualVariables.Kind
@@ -177,9 +190,12 @@ public final class MachineVisualState {
         }
         var next = Map.copyOf(values);
         if (next.equals(clientSnapshot))
-            return false;
-        boolean changed = conditions.stream().anyMatch(condition -> condition
-            .test(clientSnapshot) != condition.test(next));
+            return Set.of();
+        var changed = new java.util.HashSet<String>();
+        conditions.forEach((text, condition) -> {
+            if (condition.test(clientSnapshot) != condition.test(next))
+                changed.add(text);
+        });
         clientSnapshot = next;
         modelData = ModelData.builder().with(VARIABLES, next).build();
         return changed;

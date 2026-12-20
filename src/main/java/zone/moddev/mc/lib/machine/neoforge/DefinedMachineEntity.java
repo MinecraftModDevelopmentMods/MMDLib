@@ -692,13 +692,13 @@ public class DefinedMachineEntity extends BaseMachine
             visuals.start(() -> level.scheduleTick(worldPosition,
                 getBlockState().getBlock(), 1));
         else if (level != null)
-            refreshExtensionVisuals(false);
+            refreshExtensionVisuals(false, condition -> true);
     }
 
     @Override
     public void setRemoved() {
         if (level != null && level.isClientSide)
-            refreshExtensionVisuals(true);
+            refreshExtensionVisuals(true, condition -> true);
         visuals.stop();
         super.setRemoved();
     }
@@ -746,25 +746,33 @@ public class DefinedMachineEntity extends BaseMachine
         shapes.refresh();
         ports.loadClient(tag);
         requests.readClient(tag);
-        visuals.read(tag.getCompound("visuals"), this);
+        var previous = visuals.modelData();
+        var changed = visuals.readChanges(tag.getCompound("visuals"), this);
         previews.replaceAll((slot, old) -> ItemStack.parseOptional(registries,
             tag.getCompound("item_display_" + slot)));
         extensionShapes.values().forEach(MachineShapeState::refresh);
-        if (level != null && level.isClientSide)
-            refreshExtensionVisuals(false);
+        if (level != null && level.isClientSide
+            && previous != visuals.modelData())
+            refreshExtensionVisuals(false, changed::contains);
         readGhosts(tag, registries);
     }
 
-    private void refreshExtensionVisuals(boolean removed) {
+    private void refreshExtensionVisuals(boolean removed,
+        java.util.function.Predicate<String> redraw) {
         for (var part : MachineExtensions.parts(getBlockState(),
             worldPosition)) {
-            if (!part.spec().appearance().conditional())
+            var appearance = part.spec().appearance();
+            if (!appearance.conditional())
                 continue;
             var block = (MachineExtensionBlock) part.state().getBlock();
             // The extension chunk can arrive after this controller's update.
             block.updateVisuals(level, worldPosition, visuals.modelData(),
                 removed);
-            if (part.present(level))
+            if ((appearance.modelParts().stream()
+                .anyMatch(p -> redraw.test(p.when()))
+                || appearance.faceTextures().stream()
+                    .anyMatch(t -> redraw.test(t.when())))
+                && part.present(level))
                 level.sendBlockUpdated(part.pos(), part.state(), part.state(),
                     net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
         }
