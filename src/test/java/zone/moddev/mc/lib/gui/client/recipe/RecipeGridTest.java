@@ -29,6 +29,22 @@ class RecipeGridTest {
     }
 
     @Test
+    void recipeLabelsShiftOrStackBeforeReachingTheGridEdge() throws Exception {
+        var grid = parse(
+            "<recipe-grid width='260' output-x='240' output-columns='1'/>");
+        assertEquals(new MachineRecipeView.LabelLayout(2, 198, false),
+            MachineRecipeView.LabelLayout.fit(grid, 80, 60));
+        assertEquals(new MachineRecipeView.LabelLayout(2, 76, false),
+            MachineRecipeView.LabelLayout.fit(RecipeGrid.DEFAULT, 40, 50));
+        assertEquals(new MachineRecipeView.LabelLayout(2, 103, false),
+            MachineRecipeView.LabelLayout.fit(RecipeGrid.DEFAULT, 97, 50));
+        assertEquals(new MachineRecipeView.LabelLayout(2, 2, true),
+            MachineRecipeView.LabelLayout.fit(RecipeGrid.DEFAULT, 98, 50));
+        assertEquals(new MachineRecipeView.LabelLayout(2, 2, true),
+            MachineRecipeView.LabelLayout.fit(RecipeGrid.DEFAULT, 152, 0));
+    }
+
+    @Test
     void fluidAmountsFitTheFirstSlotWithoutEnlargingShortLabels() {
         assertEquals(1f, MachineRecipeView.amountScale(12));
         int right = RecipeGrid.DEFAULT.x(false, 0) + 16;

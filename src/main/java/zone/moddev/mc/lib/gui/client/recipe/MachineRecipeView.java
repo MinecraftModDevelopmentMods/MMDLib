@@ -39,6 +39,7 @@ public final class MachineRecipeView implements RecipePresentation {
     private final int rows;
     private final Component duration;
     private final Component energy;
+    private final LabelLayout labels;
     private final List<FormattedCharSequence> footer;
 
     public MachineRecipeView(MachineRecipe recipe, RecipeGrid grid) {
@@ -53,9 +54,6 @@ public final class MachineRecipeView implements RecipePresentation {
     public MachineRecipeView(MachineRecipe recipe, RecipeGrid grid,
         Component detail, Set<String> ghostInputs) {
         this.grid = grid;
-        footer = detail.getString().isEmpty()
-            ? List.of()
-            : Minecraft.getInstance().font.split(detail, grid.width() - 4);
         var items = new ArrayList<ItemCell>();
         var fluids = new ArrayList<FluidCell>();
         int inputs = 0;
@@ -131,6 +129,34 @@ public final class MachineRecipeView implements RecipePresentation {
             ? Component.empty()
             : Component.translatable("jei.mmdlib.machine.energy",
                 number(totalEnergy));
+        var font = Minecraft.getInstance().font;
+        labels = LabelLayout.fit(grid, font.width(duration),
+            font.width(energy));
+        var lines = new ArrayList<FormattedCharSequence>();
+        int width = grid.width() - 4;
+        if (labels.stacked()) {
+            lines.addAll(font.split(duration, width));
+            if (totalEnergy != 0)
+                lines.addAll(font.split(energy, width));
+        }
+        if (!detail.getString().isEmpty())
+            lines.addAll(font.split(detail, width));
+        footer = List.copyOf(lines);
+    }
+
+    // Slot origins are preferred anchors, but the labels can use the full row.
+    record LabelLayout(int durationX, int energyX, boolean stacked) {
+        static LabelLayout fit(RecipeGrid grid, int duration, int energy) {
+            int gap = energy == 0 ? 0 : 4;
+            int lastEnergyX = grid.width() - 2 - energy;
+            int lastDurationX = lastEnergyX - gap - duration;
+            if (lastDurationX < 2)
+                return new LabelLayout(2, 2, true);
+            int timeX = Math.clamp(grid.inputX(), 2, lastDurationX);
+            return new LabelLayout(timeX,
+                Math.clamp(grid.outputX(), timeX + duration + gap, lastEnergyX),
+                false);
+        }
     }
 
     public List<ItemCell> itemCells() {
@@ -154,7 +180,11 @@ public final class MachineRecipeView implements RecipePresentation {
     }
     @Override
     public int height() {
-        return rows * grid.pitch() + grid.top() + 11 + footer.size() * 10;
+        return footerY() + footer.size() * 10 + 1;
+    }
+
+    private int footerY() {
+        return rows * grid.pitch() + grid.top() + (labels.stacked() ? 0 : 10);
     }
 
     @Override
@@ -216,14 +246,15 @@ public final class MachineRecipeView implements RecipePresentation {
         graphics.blitSprite(grid.arrow(), grid.arrowX(), grid.arrowY(),
             grid.arrowWidth(), grid.arrowHeight());
         var font = Minecraft.getInstance().font;
-        graphics.drawString(font, duration, grid.inputX(),
-            rows * grid.pitch() + grid.top(), 0xff333333, false);
-        graphics.drawString(font, energy, grid.outputX(),
-            rows * grid.pitch() + grid.top(), 0xff333333, false);
+        if (!labels.stacked()) {
+            graphics.drawString(font, duration, labels.durationX(),
+                footerY() - 10, 0xff333333, false);
+            graphics.drawString(font, energy, labels.energyX(), footerY() - 10,
+                0xff333333, false);
+        }
         for (int i = 0; i < footer.size(); i++)
-            graphics.drawString(font, footer.get(i), 2,
-                rows * grid.pitch() + grid.top() + 10 + i * 10, 0xff333333,
-                false);
+            graphics.drawString(font, footer.get(i), 2, footerY() + i * 10,
+                0xff333333, false);
     }
 
     private static <T> T current(List<T> stacks) {
