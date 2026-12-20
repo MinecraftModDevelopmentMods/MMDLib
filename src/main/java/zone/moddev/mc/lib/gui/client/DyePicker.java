@@ -10,12 +10,12 @@ import net.minecraft.world.item.DyeColor;
 import zone.moddev.mc.lib.gui.layout.Rect;
 
 /** Shared dye palette for installed and held add-ons. */
-public record ChannelPicker(int x, int y, int pitch, int columns) {
-    public ChannelPicker(int x, int y, int pitch) {
+public record DyePicker(int x, int y, int pitch, int columns) {
+    public DyePicker(int x, int y, int pitch) {
         this(x, y, pitch, 8);
     }
 
-    public ChannelPicker {
+    public DyePicker {
         if (columns < 1 || columns > 8)
             throw new IllegalArgumentException("Invalid palette columns");
     }

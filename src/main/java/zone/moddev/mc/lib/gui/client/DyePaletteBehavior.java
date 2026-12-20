@@ -10,11 +10,11 @@ import zone.moddev.mc.lib.gui.layout.Rect;
 
 record DyePaletteBehavior(FilterControl.DyePalette element,
     ElementAccess access) implements ElementBehavior {
-    private static ChannelPicker picker(Rect r) {
+    private static DyePicker picker(Rect r) {
         int columns = FilterControl.DyePalette.columns(r.width());
         int pitch = FilterControl.DyePalette.PITCH;
-        return new ChannelPicker(r.x() + (r.width() - columns * pitch) / 2,
-            r.y(), pitch, columns);
+        return new DyePicker(r.x() + (r.width() - columns * pitch) / 2, r.y(),
+            pitch, columns);
     }
 
     public Click mouseClicked(double x, double y, int button) {
