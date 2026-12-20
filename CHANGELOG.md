@@ -2,12 +2,12 @@
 
 ## Unreleased — 2.1.0
 
-- **Breaking automation API change.** Recompile add-on providers against this
-  version. Replace `InventoryAddon.specification(stack)` with
-  `resource(stack)`. Register transfer behavior separately under
-  `AddonCapabilities.TRANSFER`. Passive filters can implement
-  `InventoryAddon` directly. See [inventory automation](docs/inventory-automation.md).
-  Mods using the previous interface must update before loading with this version.
+- **Breaking automation API change.** Update and recompile add-on providers.
+  Replace `InventoryAddon.specification(stack)` with `resource(stack)` and
+  register the transfer specification separately under `AddonCapabilities.TRANSFER`.
+  To support both standalone and attached filters, register the same
+  `InventoryFilter` under `ADDON` and `FILTER`.
+  See [inventory automation](docs/inventory-automation.md).
 
 ### Machines and automation
 
@@ -15,19 +15,27 @@
   automation groups. Install a filter directly to restrict a group or attach
   it to one transfer module. Add-ons supply their configuration buttons and
   editors. XML and Java controls work in the drawer and the held editor.
-- The MMD Wrench rotates machines, copies and pastes settings, and picks up
-  eligible machines as packages that retain their contents and configuration.
+- Shift-right-click the [MMD Wrench](docs/machine-interactions.md) to cycle
+  through Pickup, Rotate, Copy and Paste. Copy switches to Paste automatically.
+  Pickup preserves the machine's facing, inventory, fluids, energy, add-ons,
+  settings and processing progress. Blocked placement leaves the package intact.
 - [XML machine extensions](docs/xml-machines.md) can appear when conditions
   change. Group parts for atomic placement, require them for processing, and
   give each part its own appearance, displays and automation ports.
+- Placement checks the final facing, saved data and carried contents before
+  installing extensions. If a block or entity is in the way, the machine skips
+  optional parts and refuses placement when a required part cannot fit.
 - Controller and extension ports can expose different inventory groups on
   different sides. Java adapters can add custom resources and capabilities.
   Energy ports support relays and passive add-ons. Energy filters are unsupported.
 - Automation group migration preserves paired modules, filters and pending
-  deliveries. Empty columns with only scheduling history remain available.
+  deliveries. Reusing a group ID keeps resources from the retired group
+  separate. Empty columns with only scheduling history remain available.
 
 ### Shared Java services
 
+- The [machine services guide](docs/machine-services.md) covers registration,
+  processing, world interactions and client integration.
 - Machine authors can share batch processors, generator fuel cycles, tool wear,
   fluid container filling and item distribution across inventories.
 - New services cover connected block discovery, incremental area scans,
@@ -39,7 +47,11 @@
 ### Screens and rendering
 
 - XML recipe grids and custom sprites can be shared by recipe drawers and JEI.
-  Add-on dialogs keep the player inventory accessible and hide covered JEI targets.
+  Oversized recipes scroll in the drawer, and hovering over abbreviated counts
+  shows exact quantities. Resource reloads refresh drawer layouts and text.
+  Reopen the world to rebuild JEI categories after layout edits.
+- Add-on dialogs keep the player inventory accessible and hide covered JEI
+  targets. Releasing a control over the inventory no longer triggers a slot action.
 - Upgrade sections, conditional slot hints and side previews support custom screens.
   XML machines can show items as overlays or on pedestals.
 - Added client helpers for machine sounds, tooltips, distance-based rendering,
