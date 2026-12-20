@@ -621,6 +621,54 @@ public final class ConditionalExtensionTests {
     }
 
     @GameTest(template = "empty")
+    public static void unpackUsesTheSavedControllerShape(GameTestHelper h) {
+        var machine = place(h);
+        var level = h.getLevel();
+        var pos = machine.getBlockPos();
+        machine.features
+            .findProcessor("still",
+                zone.moddev.mc.lib.machine.feature.RecipeProcessor.class)
+            .orElseThrow().pause();
+        reconcile(h, machine);
+        var player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.setPos(Vec3.atCenterOf(pos.west(2)));
+        var hand = InteractionHand.MAIN_HAND;
+        var wrench = new ItemStack(MMDLib.MMD_WRENCH.get());
+        player.setItemInHand(hand, wrench);
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        h.assertTrue(WrenchActions.pickup(machine, player, wrench),
+            "Pack paused controller");
+        var bag = player.getInventory();
+        var parcel = BuiltInRegistries.ITEM.get(MachineContent.PACKAGE);
+        var packed = bag.removeItemNoUpdate(bag.findSlotMatchingItem(bag.items
+            .stream().filter(s -> s.is(parcel)).findFirst().orElseThrow()));
+        player.setItemInHand(hand, packed);
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos.below()), Direction.UP,
+            pos.below(), false);
+        var chicken = net.minecraft.world.entity.EntityType.CHICKEN
+            .create(level);
+        chicken.setPos(Vec3.atBottomCenterOf(pos).add(0, 0, -.375));
+        h.assertTrue(level.addFreshEntity(chicken),
+            "Place chicken in north wall");
+        try {
+            h.assertTrue(
+                !packed.useOn(new UseOnContext(player, hand, hit))
+                    .consumesAction() && packed.getCount() == 1
+                    && level.isEmptyBlock(pos),
+                "The saved north wall must remain unobstructed");
+            chicken.setPos(Vec3.atBottomCenterOf(pos).add(0, 0, .25));
+            h.assertTrue(packed.useOn(new UseOnContext(player, hand, hit))
+                .consumesAction()
+                && level.getBlockEntity(pos) instanceof DefinedMachineEntity,
+                "A chicken clear of the north wall permits unpacking");
+        } finally {
+            chicken.discard();
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void rotationChecksTheControllerBeforeMovingItsMast(
         GameTestHelper h) {
         var machine = place(h);

@@ -123,12 +123,16 @@ public final class MachinePackageItem extends Item {
             level.registryAccess().lookupOrThrow(Registries.BLOCK),
             data.getCompound("state"));
         var block = state.getBlock();
+        // Without its host a shaped controller falls back to a full cube.
+        // Resolve its saved inputs on the server before testing collision.
+        boolean shaped = block instanceof DefinedMachineBlock
+            && block.hasDynamicShape();
         if (state.isAir() || !block.isEnabled(level.enabledFeatures())
             || (!(block instanceof DefinedMachineBlock defined)
                 || defined.extensions.isEmpty())
                 && block.getStateForPlacement(context) == null
-            || !state.canSurvive(level, pos)
-            || !level.isUnobstructed(state, pos, CollisionContext.empty()))
+            || !state.canSurvive(level, pos) || !shaped
+                && !level.isUnobstructed(state, pos, CollisionContext.empty()))
             return InteractionResult.FAIL;
         if (level.isClientSide())
             return InteractionResult.SUCCESS;
@@ -146,7 +150,7 @@ public final class MachinePackageItem extends Item {
         var requested = MachineExtensions.parts(state, pos);
         var planned = requested;
         if (block instanceof DefinedMachineBlock machineBlock
-            && (!broken.isEmpty()
+            && (shaped || !broken.isEmpty()
                 || MachineExtensions.needsPreview(machineBlock))) {
             // Validate against detached saved inputs. Never expose the
             // inventory
@@ -158,6 +162,10 @@ public final class MachinePackageItem extends Item {
             try {
                 preview.loadWithComponents(data.getCompound("machine").copy(),
                     level.registryAccess());
+                if (shaped && !level.isUnobstructed(null,
+                    preview.shape(state.getValue(machineBlock.facingProperty()))
+                        .move(pos.getX(), pos.getY(), pos.getZ())))
+                    return InteractionResult.FAIL;
                 requested = MachineExtensions.moving(state, pos, preview,
                     broken);
                 planned = requested.stream().map(p -> p.forOwner(preview))
@@ -225,6 +233,9 @@ public final class MachinePackageItem extends Item {
                     .warn("Could not unpack {} at {}", type, pos, failure);
                 return InteractionResult.FAIL;
             }
+            if (shaped
+                && !level.isUnobstructed(state, pos, CollisionContext.empty()))
+                return InteractionResult.FAIL;
             if (host instanceof DefinedMachineEntity restored
                 && !restored.definition.behavior().extensions().isEmpty()) {
                 if (!MachineExtensions.moving(state, pos, restored, broken)
