@@ -8,7 +8,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import zone.moddev.mc.lib.MMDLib;
+import zone.moddev.mc.lib.client.jei.GridRecipeCategory;
 import zone.moddev.mc.lib.gui.client.MachineScreen;
+import zone.moddev.mc.lib.gui.client.recipe.MachineRecipeView;
+import zone.moddev.mc.lib.gui.client.recipe.RecipeGrid;
 
 /** Invoked only when JEI is present, through its registered runtime hooks. */
 public final class GuiJeiSmoke {
@@ -137,6 +140,20 @@ public final class GuiJeiSmoke {
         var recipes = manager.createRecipeLookup(type).get().toList();
         if (recipes.size() != 2)
             throw new AssertionError("JEI machine recipes: " + recipes.size());
+        var all = MachineRecipeTypeSmoke.GRINDING
+            .recipes(Minecraft.getInstance().level.getRecipeManager());
+        var grid = new GridRecipeCategory<>(type, category.getTitle(),
+            category.getIcon(), all,
+            holder -> new MachineRecipeView(holder.value().recipe(),
+                RecipeGrid.DEFAULT),
+            holder -> holder.id());
+        var shown = all.stream().filter(grid::isHandled)
+            .map(holder -> holder.id().getPath())
+            .collect(java.util.stream.Collectors.toSet());
+        if (all.size() != 4 || !shown
+            .equals(java.util.Set.of("grinding/copper", "grinding/iron")))
+            throw new AssertionError(
+                "The grid must skip empty item and fluid tags: " + shown);
         var copper = recipes.stream()
             .filter(holder -> holder.id().getPath().equals("grinding/copper"))
             .findFirst().orElseThrow();

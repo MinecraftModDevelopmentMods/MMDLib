@@ -77,9 +77,10 @@ public final class MachineRecipeView implements RecipePresentation {
                     : List.<Component>of(Component
                         .translatable("jei.mmdlib.machine.not_consumed"));
                 switch (part) {
-                    case MachineIngredient.ItemPart item ->
-                        items.add(new ItemCell(x, y, role,
-                            Arrays.stream(item.items().getItems())
+                    case MachineIngredient.ItemPart item -> items
+                        .add(new ItemCell(x, y, role, item.items().hasNoItems()
+                            ? List.of()
+                            : Arrays.stream(item.items().getItems())
                                 .map(stack -> stack.copyWithCount(item.count()))
                                 .toList(),
                             notes));

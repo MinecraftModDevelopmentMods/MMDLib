@@ -39,15 +39,24 @@ public final class GridRecipeCategory<T> extends AbstractRecipeCategory<T> {
     }
 
     @Override
+    public boolean isHandled(T entry) {
+        return view.apply(entry).available();
+    }
+
+    @Override
     public void setRecipe(IRecipeLayoutBuilder builder, T entry,
         IFocusGroup focuses) {
-        for (var cell : view.apply(entry).itemCells())
+        var recipe = view.apply(entry);
+        // A tag reload may invalidate a view after JEI indexed the recipe.
+        if (!recipe.available())
+            return;
+        for (var cell : recipe.itemCells())
             builder
                 .addSlot(RecipeIngredientRole.valueOf(cell.role().name()),
                     cell.x(), cell.y())
                 .addItemStacks(cell.stacks()).addRichTooltipCallback(
                     (slot, tooltip) -> cell.notes().forEach(tooltip::add));
-        for (var cell : view.apply(entry).fluidCells())
+        for (var cell : recipe.fluidCells())
             builder
                 .addSlot(RecipeIngredientRole.valueOf(cell.role().name()),
                     cell.x(), cell.y())
@@ -61,7 +70,9 @@ public final class GridRecipeCategory<T> extends AbstractRecipeCategory<T> {
     @Override
     public void draw(T entry, IRecipeSlotsView slots, GuiGraphics graphics,
         double mouseX, double mouseY) {
-        view.apply(entry).drawFrame(graphics);
+        var recipe = view.apply(entry);
+        if (recipe.available())
+            recipe.drawFrame(graphics);
     }
 
     @Override

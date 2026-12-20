@@ -2948,6 +2948,8 @@ per catalog projection with `RecipeGrid.find(typeId).orElse(RecipeGrid.DEFAULT)`
 Pass the same view to `GridRecipeCategory` in a custom JEI plugin. Its constructor
 takes the JEI type, title, icon, entries, view function and recipe ID function.
 The drawer cycles through alternatives and JEI indexes every alternative.
+`GridRecipeCategory` skips recipes with empty item or fluid tags. Filter custom
+drawer choices with `MachineRecipeView.available()` to show the same recipes.
 
 For a registered machine recipe type such as `example:press`, adding
 `assets/example/recipe_layouts/press.xml` opts the built-in JEI integration into
