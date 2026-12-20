@@ -24,6 +24,7 @@ import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.ItemInventories;
 import zone.moddev.mc.lib.api.capabilities.ItemStorage;
 import zone.moddev.mc.lib.api.capabilities.ItemStore;
+import zone.moddev.mc.lib.api.capabilities.MachineCapabilities;
 import zone.moddev.mc.lib.api.capabilities.Role;
 import zone.moddev.mc.lib.machine.inventory.ItemGroup;
 import zone.moddev.mc.lib.machine.inventory.MachineInventory;
@@ -84,8 +85,14 @@ public final class MachineResources {
         EnergyBuffer storage) {
         check(group, 1, index -> Role.STORAGE);
         add(group, storage);
-        group.energySource(storage).bind(facing,
-            side -> storage.view(() -> group.mode(side)));
+        group.energySource(storage).bind(facing, side -> storage.view(() -> {
+            if (!MachineCapabilities.available(owner))
+                return IoMode.DISABLED;
+            var mode = group.mode(side);
+            return owner instanceof DefinedMachineEntity machine
+                ? ResourceGroup.intersect(mode, machine.energyLimit(side))
+                : mode;
+        }));
         return this;
     }
 
