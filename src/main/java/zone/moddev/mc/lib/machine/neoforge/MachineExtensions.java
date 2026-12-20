@@ -400,8 +400,15 @@ final class MachineExtensions {
                 batch.forEach(p -> requests.mark(p.spec, false));
                 continue;
             }
-            if (unloaded)
+            if (unloaded) {
+                // Missing chunks alone say nothing about the health of the
+                // group. A known gap, however, makes atomic repair impossible
+                // until all members are loaded again.
+                if (batch.stream().anyMatch(
+                    p -> level.hasChunkAt(p.pos) && !p.present(level)))
+                    retractOwned(level, batch, requests);
                 continue;
+            }
             if (!batch.stream().allMatch(p -> p.present(level))) {
                 boolean attempt = batch.stream().allMatch(
                     p -> p.present(level) || requests.shouldInstall(p.spec));
@@ -409,11 +416,7 @@ final class MachineExtensions {
                     new ArrayList<>())) {
                     // A broken group must never leave a partial structure
                     // behind.
-                    if (attempt)
-                        for (var part : batch)
-                            if (part.present(level))
-                                requests.retract(part.spec);
-                    clearOwned(level, batch);
+                    retractOwned(level, batch, requests);
                     if (attempt)
                         requests.retryLater();
                     continue;
@@ -421,5 +424,13 @@ final class MachineExtensions {
             }
             batch.forEach(p -> requests.mark(p.spec, true));
         }
+    }
+
+    private static void retractOwned(Level level, List<Part> batch,
+        ExtensionRequests requests) {
+        for (var part : batch)
+            if (part.present(level))
+                requests.retract(part.spec);
+        clearOwned(level, batch);
     }
 }

@@ -3,6 +3,7 @@
   <extensions>
     <group id="arm" when="$energy.energy.stored &gt; 0" auto-repair="false">
       <extension id="near" offset="0 1 0"><appearance invisible="true"/></extension>
+      <extension id="middle" offset="0 2 0"><appearance invisible="true"/></extension>
       <extension id="far" offset="4096 0 0"><appearance invisible="true"/></extension>
     </group>
   </extensions>

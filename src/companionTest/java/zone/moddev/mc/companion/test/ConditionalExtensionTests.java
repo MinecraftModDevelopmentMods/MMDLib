@@ -374,19 +374,35 @@ public final class ConditionalExtensionTests {
             BuiltInRegistries.BLOCK.get(id).defaultBlockState());
         var machine = (DefinedMachineEntity) level.getBlockEntity(pos);
         machine.energy.setStored(100);
-        // Restore a previously installed group with only the local cell loaded.
+        // Restore an installed group with one remote cell unloaded.
         var saved = machine.saveWithoutMetadata(level.registryAccess());
         var installed = new CompoundTag();
         installed.putBoolean("near", true);
+        installed.putBoolean("middle", true);
         installed.putBoolean("far", true);
         saved.getCompound("mmdlib_machine").put("installed_extensions",
             installed);
         machine.loadWithComponents(saved, level.registryAccess());
         level.setBlockAndUpdate(pos.above(), BuiltInRegistries.BLOCK
             .get(id.withSuffix("_near")).defaultBlockState());
+        level.setBlockAndUpdate(pos.above(2), BuiltInRegistries.BLOCK
+            .get(id.withSuffix("_middle")).defaultBlockState());
+        reconcile(h, machine);
         h.assertTrue(
-            machine.hasExtension("near") && !level.hasChunkAt(pos.east(4096)),
-            "Only the local group member is loaded");
+            machine.hasExtension("near") && machine.hasExtension("middle")
+                && !level.hasChunkAt(pos.east(4096)),
+            "An unloaded member alone does not break the group");
+        level.setBlockAndUpdate(pos.above(2), Blocks.STONE.defaultBlockState());
+        reconcile(h, machine);
+        var withdrawn = machine.saveWithoutMetadata(level.registryAccess())
+            .getCompound("mmdlib_machine").getCompound("retracted_extensions");
+        h.assertTrue(level.isEmptyBlock(pos.above())
+            && level.getBlockState(pos.above(2)).is(Blocks.STONE)
+            && withdrawn.getBoolean("near") && !withdrawn.getBoolean("middle")
+            && !level.hasChunkAt(pos.east(4096)),
+            "A broken local member retracts only intact loaded siblings");
+        level.setBlockAndUpdate(pos.above(), BuiltInRegistries.BLOCK
+            .get(id.withSuffix("_near")).defaultBlockState());
         machine.energy.setStored(0);
         reconcile(h, machine);
         h.assertTrue(level.isEmptyBlock(pos.above()),
@@ -398,7 +414,7 @@ public final class ConditionalExtensionTests {
         h.assertTrue(
             metadata.getCompound("installed_extensions").isEmpty()
                 && !level.hasChunkAt(pos.east(4096)),
-            "The new activation can retry both members without loading remote chunks");
+            "The new activation can retry all members without loading remote chunks");
         h.succeed();
     }
 
