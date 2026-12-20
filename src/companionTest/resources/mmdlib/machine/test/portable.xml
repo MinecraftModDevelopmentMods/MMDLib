@@ -7,6 +7,9 @@
     <extension id="cap" offset="0 1 0" when="$processors.portable.contents &gt; 7" required-for-placement="true">
       <appearance model="minecraft:block/iron_block"/>
     </extension>
+    <extension id="arm" offset="1 0 0" rotate="false" when="$processors.portable.contents &gt; 8">
+      <appearance invisible="true"/>
+    </extension>
   </extensions>
   <storage><items id="items"><slots id="storage" count="1" role="manual"/></items></storage>
   <shapes><shape id="plate" bounds="0 0 0 16 3 16" when="$processors.portable.contents &gt; 0"/></shapes>

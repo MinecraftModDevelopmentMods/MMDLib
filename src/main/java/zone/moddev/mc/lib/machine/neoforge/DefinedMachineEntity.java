@@ -587,15 +587,18 @@ public class DefinedMachineEntity extends BaseMachine
             || !player.mayBuild() || !level.mayInteract(player, worldPosition)
             || isRemoved() || level.getBlockEntity(worldPosition) != this)
             return false;
+        var state = getBlockState();
         var event = net.neoforged.neoforge.common.CommonHooks.fireBlockBreak(
             level, serverPlayer.gameMode.getGameModeForPlayer(), serverPlayer,
-            worldPosition, getBlockState());
+            worldPosition, state);
         return !event.isCanceled() && !isRemoved()
-            && level.getBlockEntity(worldPosition) == this;
+            && level.getBlockEntity(worldPosition) == this
+            && level.getBlockState(worldPosition) == state
+            && MachineExtensions.editable(level, state, worldPosition, player);
     }
     public void remove() {
         if (level != null)
-            level.removeBlock(worldPosition, false);
+            MachineNeighbours.remove(level, worldPosition);
     }
     public boolean removed() {
         return isRemoved();

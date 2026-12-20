@@ -1,5 +1,7 @@
 package zone.moddev.mc.companion.test;
 
+import com.mojang.serialization.Codec;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -15,6 +17,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.DirectionalPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
@@ -29,6 +32,8 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import zone.moddev.mc.lib.MMDLib;
+import zone.moddev.mc.lib.machine.feature.PortableData;
+import zone.moddev.mc.lib.machine.feature.PortableStoredProcessor;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity.ExtensionStatus;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 import zone.moddev.mc.lib.machine.neoforge.MachineActor;
@@ -426,6 +431,54 @@ public final class ConditionalExtensionTests {
         for (int i = 0; i < 128 && level.hasChunkAt(edge.east()); i++)
             edge = edge.east(16);
         return edge;
+    }
+
+    @GameTest(template = "empty")
+    public static void portablePickupChecksTheFootprintBeforeTakingContents(
+        GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = easternEdge(h).below(8);
+        h.assertTrue(
+            level.hasChunkAt(pos) && !level.hasChunkAt(pos.east())
+                && level.isEmptyBlock(pos) && level.isEmptyBlock(pos.above()),
+            "Fixture needs an unloaded eastern neighbour");
+        var player = net.neoforged.neoforge.common.util.FakePlayerFactory
+            .get(level, new com.mojang.authlib.GameProfile(
+                java.util.UUID.randomUUID(), "portable-edge"));
+        player.gameMode.changeGameModeForPlayer(GameType.SURVIVAL);
+        var id = ResourceLocation.parse("mmdlib_companion:test/portable");
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        level.setBlock(pos, MachineContent.block(id).defaultBlockState(),
+            flags);
+        try {
+            var machine = (DefinedMachineEntity) level.getBlockEntity(pos);
+            var processor = machine.screenFeatures().findProcessor("portable")
+                .orElseThrow();
+            var payload = new ItemStack(MachineContent.item(id));
+            PortableData.write(payload, "portable", "contents", Codec.INT, 9);
+            machine.portable().placed(payload);
+            h.assertTrue(
+                !processor.invoke(PortableStoredProcessor.PICKUP, player)
+                    .accepted()
+                    && level.getBlockEntity(pos) == machine
+                    && machine.features
+                        .condition("$processors.portable.contents > 8")
+                    && !level.hasChunkAt(pos.east()),
+                "An unloaded active arm must prevent pickup without consuming contents");
+            PortableData.write(payload, "portable", "contents", Codec.INT, 7);
+            machine.portable().placed(payload);
+            h.assertTrue(
+                processor.invoke(PortableStoredProcessor.PICKUP, player)
+                    .accepted() && level.isEmptyBlock(pos)
+                    && !level.hasChunkAt(pos.east())
+                    && player.getInventory().items.stream()
+                        .anyMatch(stack -> PortableData.read(stack, "portable",
+                            "contents", Codec.INT, 0) == 7),
+                "Pickup with the arm withdrawn preserves contents and leaves the chunk unloaded");
+        } finally {
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), flags);
+        }
+        h.succeed();
     }
 
     @GameTest(template = "empty")
