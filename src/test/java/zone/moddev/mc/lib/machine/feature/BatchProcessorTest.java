@@ -15,9 +15,6 @@ import zone.moddev.mc.lib.machine.neoforge.StorageGroups;
 class BatchProcessorTest {
     static class Example extends BatchProcessor {
         boolean ready;
-        Example() {
-            this(0);
-        }
         Example(int rate) {
             super(1, "energy", rate, ResourceLocation.parse("test:run"));
         }
@@ -35,9 +32,6 @@ class BatchProcessorTest {
         }
         protected boolean finishBatch(ProcessorMachine host, int recipe) {
             return ready;
-        }
-        void step() {
-            process(variables, null, 1);
         }
     }
     private record Host(MachineInventory resources)
@@ -87,11 +81,19 @@ class BatchProcessorTest {
         assertEquals(90, buffer.used().intValueExact());
     }
 
+    private static Example unpoweredBatch() {
+        var processor = new Example(0);
+        processor.initialize("test",
+            new Host(MachineInventory.builder().build()));
+        return processor;
+    }
+
     @Test
     void orphanedProgressCannotPayForANewBatch() {
-        var saved = new Example();
-        saved.step();
-        saved.step();
+        var saved = unpoweredBatch();
+        saved.tick(null);
+        saved.tick(null);
+        assertEquals(2, saved.batchProgress());
         var partial = saved.state();
         partial.remove("batch");
         var buffer = new EnergyBuffer(80, 80);
@@ -112,14 +114,15 @@ class BatchProcessorTest {
 
     @Test
     void resumesAtBlockedOutput() {
-        var before = new Example();
-        before.step();
-        before.step();
+        var before = unpoweredBatch();
+        before.tick(null);
+        before.tick(null);
         assertEquals(2, before.batchProgress());
-        var after = new Example();
+        var after = unpoweredBatch();
         after.restore(before.state());
+        assertEquals(2, after.batchProgress());
         after.ready = true;
-        after.step();
+        after.tick(null);
         assertEquals(0, after.batchProgress());
         assertEquals(0, after.batchDuration());
     }
