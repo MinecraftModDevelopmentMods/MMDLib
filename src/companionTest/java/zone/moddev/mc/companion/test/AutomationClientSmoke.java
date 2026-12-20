@@ -7,6 +7,7 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
 
@@ -55,6 +56,15 @@ final class AutomationClientSmoke {
             screen.init(client, parent.width, parent.height);
             try {
                 checkEditorKeys(screen);
+                // Click the inventory label without sending a slot packet.
+                var container = (AbstractContainerScreen<?>) screen;
+                int x = container.getGuiLeft() + 12;
+                int y = container.getGuiTop() + menu.getSlot(1).y - 8;
+                screen.mouseClicked(x, y, 0);
+                screen.mouseReleased(x, y, 0);
+                if (screen.keyReleased(258, 0, 0))
+                    throw new AssertionError(
+                        "Inventory click left the held filter focused");
             } finally {
                 screen.removed();
             }

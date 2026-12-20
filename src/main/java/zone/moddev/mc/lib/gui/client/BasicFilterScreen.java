@@ -134,8 +134,8 @@ final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
-        return area.contains(x, y) && fragment.click(x, y, button)
-            || super.mouseClicked(x, y, button);
+        // The fragment clips hits to its viewport and blurs on a missed press.
+        return fragment.click(x, y, button) || super.mouseClicked(x, y, button);
     }
 
     @Override
