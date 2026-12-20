@@ -66,16 +66,17 @@ public final class SideConfig {
     }
 
     /**
-     * Machine policy, independent of saved player modes. Re-enabled faces stay
-     * disabled.
+     * Re-enabled configurable faces stay disabled. Fixed faces resume their
+     * declared mode because a player cannot set it again.
      */
     public SideConfig disabledFaces(Set<RelativeFace> faces) {
         int next = excluded | FaceMask.of(faces);
         if (next != disabledFaces) {
             disabledFaces = next;
-            for (var face : RelativeFace.values())
-                if (!faceAvailable(face))
-                    modes.put(face, IoMode.DISABLED);
+            if (!fixed)
+                for (var face : RelativeFace.values())
+                    if (!faceAvailable(face))
+                        modes.put(face, IoMode.DISABLED);
             onChange.run();
         }
         return this;

@@ -217,8 +217,8 @@ public final class AutomationPortTests {
     public static void dynamicFaceChangesPreservePortIdentity(
         GameTestHelper h) {
         var pos = place(h);
-        var group = MachinePorts.at(h.getLevel(), pos.above()).groups()
-            .getFirst();
+        var groups = MachinePorts.at(h.getLevel(), pos.above()).groups();
+        var group = groups.getFirst();
         var key = group.definitionKey();
         var sides = group.sides();
         sides.disabledFaces(java.util.Set.of(RelativeFace.TOP));
@@ -229,9 +229,24 @@ public final class AutomationPortTests {
         sides.disabledFaces(java.util.Set.of());
         h.assertTrue(
             sides.faceAvailable(RelativeFace.TOP)
+                && sides.get(RelativeFace.TOP) == IoMode.DISABLED
                 && !sides.faceAvailable(RelativeFace.FRONT)
                 && key.equals(group.definitionKey()),
             "XML exclusions stay in force after re-enabling");
+        var fixed = groups.get(1).sides();
+        h.assertTrue(
+            !fixed.configurable()
+                && fixed.get(RelativeFace.TOP) == IoMode.INPUT,
+            "Fixed port starts in its declared mode");
+        fixed.disabledFaces(java.util.Set.of(RelativeFace.TOP));
+        h.assertTrue(fixed.get(RelativeFace.TOP) == IoMode.DISABLED,
+            "Temporary mask closes the fixed port");
+        fixed.disabledFaces(java.util.Set.of());
+        fixed.set(RelativeFace.TOP, IoMode.DISABLED);
+        h.assertTrue(
+            fixed.get(RelativeFace.TOP) == IoMode.INPUT
+                && !fixed.faceAvailable(RelativeFace.FRONT),
+            "Unmasking restores only the declared fixed mode");
         h.succeed();
     }
 

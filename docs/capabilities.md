@@ -215,7 +215,8 @@ the front (west for a north-facing controller).
 This is machine policy, distinct from a player's Disabled mode. `faceAvailable(face)` reports
 it; `get`, `set`, `cycle`, and `copyFrom` enforce it. Restore decoded modes into the existing
 policy-bearing instance. The codec saves modes only, not restrictions. Changing the mask
-notifies the owner once, and re-enabling a face leaves its mode Disabled. AutomationInventory
+notifies the owner once. Re-enabling a configurable face leaves its mode Disabled.
+A fixed XML port resumes its declared mode when the temporary mask clears. AutomationInventory
 also advances its view revision and invalidates capability caches on side changes.
 
 Retained handlers must still consult the current policy: use `items.view(slot ->
