@@ -594,6 +594,7 @@ public final class AutomationInventory {
         try {
             recovery.clear();
             transfers = data.getCompound("transfers").copy();
+            reconcileTransferTypes();
             refund = Math.max(0, data.getLong("refund"));
             for (int i = 0; i < slots.getSlots(); i++)
                 slots.setStackInSlot(i, ItemStack.EMPTY);
@@ -638,20 +639,53 @@ public final class AutomationInventory {
         revalidate();
     }
 
+    // A group ID can survive a change of resource type. Keep incompatible
+    // escrow for dropAll under keys that cannot name a live group/column.
+    private void reconcileTransferTypes() {
+        if (transfers.isEmpty())
+            return;
+        int next = 0;
+        for (var group : groups)
+            for (int column = 0; column < COLUMNS; column++) {
+                var state = existingTransferState(group.id(), column);
+                if (state == null)
+                    continue;
+                String key = group.id() + "/" + column;
+                String type = transferType(key, state);
+                if (!type.equals(state.getString("resource")))
+                    state.putString("resource", type);
+                if (type.equals(group.type().id().toString()))
+                    continue;
+                transfers.remove(key);
+                if (AutomationTransfers.recovery(type, state).isEmpty())
+                    continue;
+                while (transfers.contains("recovery_" + next))
+                    next++;
+                transfers.put("recovery_" + next++, state);
+            }
+    }
+
     private String transferType(String key, CompoundTag state) {
         String type = state.getString("resource");
-        if (!type.isEmpty())
+        // Custom schemas can use the same field names as built-in cargo.
+        if (!type.isEmpty() && !type.equals(ResourceType.ITEMS.id().toString())
+            && !type.equals(ResourceType.FLUIDS.id().toString())
+            && !type.equals(ResourceType.ENERGY.id().toString()))
             return type;
-        int slash = key.lastIndexOf('/');
-        int group = slash < 0 ? -1 : index(key.substring(0, slash));
-        if (group >= 0)
-            return group(group).type().id().toString();
+        // Older built-in records can lack a type or retain the cursor's old
+        // type.
         if (state.contains("fluid"))
             return ResourceType.FLUIDS.id().toString();
         if (state.contains("energy"))
             return ResourceType.ENERGY.id().toString();
         if (state.contains("item"))
             return ResourceType.ITEMS.id().toString();
+        if (!type.isEmpty())
+            return type;
+        int slash = key.lastIndexOf('/');
+        int group = slash < 0 ? -1 : index(key.substring(0, slash));
+        if (group >= 0)
+            return group(group).type().id().toString();
         return type;
     }
 

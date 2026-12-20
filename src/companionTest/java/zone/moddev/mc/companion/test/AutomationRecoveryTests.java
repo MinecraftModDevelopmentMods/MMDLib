@@ -176,6 +176,54 @@ public final class AutomationRecoveryTests {
     }
 
     @GameTest(template = "empty")
+    public static void retypedColumnsKeepOldAndNewEscrowSeparate(
+        GameTestHelper h) {
+        var machine = place(h);
+        var a = machine.automation;
+        var registries = h.getLevel().registryAccess();
+        var tank = a.group(2).id();
+        var idle = a.transferState(tank, 0);
+        idle.putString("resource", ResourceType.ITEMS.id().toString());
+        idle.putInt("cursor", 4);
+        var old = a.transferState(tank, 1);
+        old.putString("resource", ResourceType.ITEMS.id().toString());
+        old.put("item", new ItemStack(Items.DIAMOND, 3).save(registries));
+        a.load(a.save(registries), registries);
+        require(
+            a.existingTransferState(tank, 0) == null
+                && a.existingTransferState(tank, 1) == null,
+            "Neither stale cursor nor old cargo can occupy a new fluid column");
+        var water = new FluidStack(Fluids.WATER, 750).save(registries);
+        var current = a.transferState(tank, 0);
+        require(
+            current.getString("resource")
+                .equals(ResourceType.FLUIDS.id().toString()),
+            "The reused column has the current resource type");
+        current.put("fluid", water);
+        // Simulate an older save made after pumping with a stale item cursor.
+        current.putString("resource", ResourceType.ITEMS.id().toString());
+        a.load(a.save(registries), registries);
+        var captured = new java.util.concurrent.atomic.AtomicReference<CompoundTag>();
+        a.dropAll(captured::set);
+        var resources = captured.get().getList("resources", Tag.TAG_COMPOUND);
+        var entry = resources.getCompound(0);
+        require(
+            resources.size() == 1
+                && entry.getString("type")
+                    .equals(ResourceType.FLUIDS.id().toString())
+                && water.equals(entry.getCompound("data").get("fluid")),
+            "New escrow is handed off as fluid");
+        int diamonds = h.getLevel()
+            .getEntitiesOfClass(ItemEntity.class,
+                new AABB(machine.getBlockPos()).inflate(2))
+            .stream().map(ItemEntity::getItem)
+            .filter(stack -> stack.is(Items.DIAMOND))
+            .mapToInt(ItemStack::getCount).sum();
+        require(diamonds == 3, "Old item cargo drops exactly once");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void unknownRecoveryPayloadAndFailedHandoffAreLossless(
         GameTestHelper h) {
         var machine = place(h);
