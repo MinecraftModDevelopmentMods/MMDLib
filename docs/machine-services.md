@@ -99,7 +99,9 @@ public PressProcessor() {
 Implement `chooseBatch`, `hasInputs`, `hasOutputSpace`, `duration` and
 `finishBatch`. Return `-1` when no batch is available. Keep batch IDs stable
 across saves. Commit the inputs and products together in `finishBatch`.
-Returning false retries completion without charging for more work. See
+The final work tick charges both the batch rate and any XML operating cost.
+Returning false retries completion without requiring more energy, even after
+a reload. See
 [stored processors](xml-machines.md#stored-custom-processors) for registration.
 
 For a generator, keep one `machine.recipe.GeneratorCycle` per lane.

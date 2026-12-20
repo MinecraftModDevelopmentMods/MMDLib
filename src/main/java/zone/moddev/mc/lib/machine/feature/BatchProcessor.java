@@ -60,6 +60,18 @@ public abstract class BatchProcessor extends StoredProcessor {
     }
 
     @Override
+    protected final boolean retryingCompletion() {
+        return variables.get(batch) >= 0 && batchProgress() >= batchDuration();
+    }
+
+    @Override
+    protected boolean performedWork(ProcessState result) {
+        // The last work step is paid even if delivering its products must wait.
+        return super.performedWork(result)
+            || result == ProcessState.BLOCKED && retryingCompletion();
+    }
+
+    @Override
     public final ProcessState process(ProcessorState state,
         ProcessorMachine context, int deltaTicks) {
         var host = context;
@@ -67,7 +79,11 @@ public abstract class BatchProcessor extends StoredProcessor {
             throw new IllegalArgumentException();
         int recipe = state.get(batch);
         if (recipe >= 0 && !hasInputs(host, recipe)) {
+            boolean completed = state.get(elapsed) >= duration(recipe);
             clearBatch(state);
+            // Never start unpaid work on an output-only retry.
+            if (completed)
+                return ProcessState.IDLE;
             recipe = -1;
         }
         if (recipe < 0) {
