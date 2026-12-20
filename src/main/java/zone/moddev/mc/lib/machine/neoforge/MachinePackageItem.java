@@ -106,11 +106,14 @@ public final class MachinePackageItem extends Item {
 
     @Override
     public InteractionResult useOn(UseOnContext use) {
+        if (!use.getLevel().hasChunkAt(use.getClickedPos()))
+            return InteractionResult.FAIL;
         var context = new BlockPlaceContext(use);
         var level = context.getLevel();
         var pos = context.getClickedPos();
         var stack = context.getItemInHand();
-        if (stack.getCount() != 1 || !level.hasChunkAt(pos)
+        if (stack.getCount() != 1
+            || !MachineNeighbours.placementLoaded(context, true)
             || level.isOutsideBuildHeight(pos)
             || !level.getWorldBorder().isWithinBounds(pos)
             || !context.canPlace() || level.getBlockEntity(pos) != null)

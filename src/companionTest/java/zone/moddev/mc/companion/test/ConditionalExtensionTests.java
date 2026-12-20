@@ -498,7 +498,15 @@ public final class ConditionalExtensionTests {
         player.setItemInHand(hand, stack);
         var hit = new BlockHitResult(Vec3.atCenterOf(edge), Direction.UP, edge,
             false);
+        var sideways = new BlockHitResult(Vec3.atCenterOf(edge), Direction.WEST,
+            edge, false);
         try {
+            h.assertTrue(
+                !stack.useOn(new UseOnContext(player, hand, sideways))
+                    .consumesAction() && stack.getCount() == 1
+                    && level.isEmptyBlock(edge)
+                    && !level.hasChunkAt(edge.east()),
+                "A placement event cannot inspect an unloaded support");
             h.assertTrue(
                 stack.useOn(new UseOnContext(player, hand, hit))
                     .consumesAction() && !level.hasChunkAt(edge.east()),
@@ -507,10 +515,29 @@ public final class ConditionalExtensionTests {
             h.assertTrue(
                 WrenchActions.rotate(machine) && !level.hasChunkAt(edge.east()),
                 "Rotation and dirty marking must stay in loaded chunks");
+            var wrench = new ItemStack(MMDLib.MMD_WRENCH.get());
+            player.setItemInHand(hand, wrench);
+            h.assertTrue(WrenchActions.pickup(machine, player, wrench),
+                "Package the controller");
+            var bag = player.getInventory();
+            var parcel = BuiltInRegistries.ITEM.get(MachineContent.PACKAGE);
+            var packed = bag
+                .removeItemNoUpdate(bag.findSlotMatchingItem(bag.items.stream()
+                    .filter(s -> s.is(parcel)).findFirst().orElseThrow()));
+            player.setItemInHand(hand, packed);
+            h.assertTrue(
+                !packed.useOn(new UseOnContext(player, hand, sideways))
+                    .consumesAction() && packed.getCount() == 1
+                    && level.isEmptyBlock(edge)
+                    && !level.hasChunkAt(edge.east()),
+                "Unpacking cannot inspect an unloaded support");
+            h.assertTrue(
+                packed.useOn(new UseOnContext(player, hand, hit))
+                    .consumesAction() && !level.hasChunkAt(edge.east()),
+                "Unpacking with a loaded support still works at the edge");
         } finally {
             level.setBlock(edge, Blocks.AIR.defaultBlockState(),
-                net.minecraft.world.level.block.Block.UPDATE_CLIENTS
-                    | net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE);
+                Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         }
         h.succeed();
     }

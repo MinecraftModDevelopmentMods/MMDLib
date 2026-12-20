@@ -30,6 +30,8 @@ public final class DefinedMachineItem extends BlockItem {
 
     @Override
     public InteractionResult useOn(UseOnContext context) {
+        if (!context.getLevel().hasChunkAt(context.getClickedPos()))
+            return InteractionResult.FAIL;
         var exchange = MachineItemInteractions.interact(context);
         if (exchange != InteractionResult.PASS)
             return exchange;
@@ -71,6 +73,9 @@ public final class DefinedMachineItem extends BlockItem {
 
     @Override
     public InteractionResult place(BlockPlaceContext context) {
+        if (!MachineNeighbours.placementLoaded(context,
+            context.getLevel().captureBlockSnapshots))
+            return InteractionResult.FAIL;
         var payload = context.getItemInHand().copy();
         var result = super.place(context);
         if (behavior != null && result.consumesAction()

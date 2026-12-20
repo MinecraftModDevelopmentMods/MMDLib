@@ -5,6 +5,7 @@ import java.util.List;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -17,6 +18,16 @@ public final class MachineNeighbours {
     static final int STAGED = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
     private MachineNeighbours() {
+    }
+
+    static boolean placementLoaded(BlockPlaceContext context,
+        boolean firesEvent) {
+        var level = context.getLevel();
+        var pos = context.getClickedPos();
+        // NeoForge reads placedAgainst from the first snapshot, even when
+        // replacing the clicked block and the support was never clicked.
+        return level.hasChunkAt(pos) && (!firesEvent || level
+            .hasChunkAt(pos.relative(context.getClickedFace().getOpposite())));
     }
 
     private static EnumSet<Direction> loaded(Level level, BlockPos pos) {
