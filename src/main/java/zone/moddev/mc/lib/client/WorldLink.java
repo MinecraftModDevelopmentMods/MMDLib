@@ -66,10 +66,15 @@ public record WorldLink(Vec3 start, Vec3 end) {
      */
     public void tube(VertexConsumer out, Matrix4f pose, Vec3 u, Vec3 v,
         int color) {
+        // Each side runs along the link first. Walk the cross section clockwise
+        // around that direction so the front faces point outwards, even when
+        // callers reuse the same axes on a segment that reverses direction.
         var a = u.scale(-1).subtract(v);
-        var b = u.subtract(v);
+        var b = u.cross(v).dot(end.subtract(start)) > 0
+            ? v.subtract(u)
+            : u.subtract(v);
         var c = u.add(v);
-        var d = v.subtract(u);
+        var d = b.scale(-1);
         side(out, pose, a, b, color);
         side(out, pose, b, c, color);
         side(out, pose, c, d, color);
