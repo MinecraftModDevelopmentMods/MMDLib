@@ -216,9 +216,10 @@ stops at WorkingArea's existing ±128 local-coordinate bounds. For example,
   world/entity queries.
 
 Traversal goes left to right, row by row, bottom layer first. Rear areas begin
-at their near row and move backward; other areas begin at `minForward`.
-Agri-Brain uses snake traversal for scanning and work particles, with unchanged row numbers for planting. Callers remain responsible for loaded chunks, world limits and
-permissions before acting. Entity enumeration is not implemented yet.
+at their near row and move backward. Other areas begin at `minForward`.
+For example, a planter can scan in a snake pattern and still use the same
+row numbers to select seeds. Check loaded chunks, world limits and
+permissions before acting.
 
 ### Migrating development upgrade inventories
 
@@ -902,19 +903,18 @@ display name independently of its stable `id`:
 ```xml
 <tank id="water" name="Water Catalyst" capacity="1000" role="manual"
       fluid="minecraft:water" automation="false"/>
-<slots id="input" name="Rock Selection" count="1" role="input" type="ghost"/>
+<slots id="input" name="Material Selection" count="1" role="input" type="ghost"/>
 <slots id="output" name="Products" count="4" role="output"/>
 ```
 
 Each group gets the translation key `<namespace>:<machine-path>.group.<group-id>`.
-For example, `industrial_overkill:rock_stew_factory.group.water` defaults to
+For example, `example:mixer.group.water` defaults to
 `Water Catalyst`. The generated low-priority `assets/<namespace>/lang/en_us.json`
-contains these defaults; authored language files/resource packs can override them.
-For another language, add the same key to that locale's file, for example
-`assets/industrial_overkill/lang/ro_ro.json`:
+contains these defaults. Language files in a mod or resource pack can override them.
+For example, add this entry to `assets/example/lang/ro_ro.json` for Romanian.
 
 ```json
-{"industrial_overkill:rock_stew_factory.group.water": "Catalizator de apă"}
+{"example:mixer.group.water": "Catalizator de apă"}
 ```
 
 Names remain translatable components, so the viewer's language selects the text.
