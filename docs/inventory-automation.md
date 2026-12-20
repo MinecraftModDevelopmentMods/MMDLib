@@ -267,6 +267,7 @@ By default, `ConfigurableAddon.controls(stack)` looks up the ID returned by
 The host supplies the surrounding frame, player inventory and edit transport.
 
 For example, reuse the built-in item filter and add a palette below it.
+The included sample grid needs an [`InventoryFilter` editor provider](#item-provided-filter-panels).
 
 ```xml
 <column xmlns="https://moddev.zone/mmdlib/addon-editor" id="tier">
@@ -305,8 +306,26 @@ layout. Other control types can be used in installed editors.
 
 ## Item-provided filter panels
 
-`InventoryFilter` extends `ConfigurableAddon`. Existing filters registered through `FILTER`
-keep their editors. An explicit `CONFIGURABLE` provider takes precedence.
+`InventoryFilter` extends `ConfigurableAddon`. Registering `FILTER` also supplies
+the editor by default. An explicit `CONFIGURABLE` provider takes precedence.
+For a Java or XML sample grid, the selected editor provider must implement
+`InventoryFilter` and support the grid's resource type. A plain `ConfigurableAddon`
+can display the grid, but the server rejects both sample and clear actions.
+
+For example, if `MY_FILTER` registers a subclass of `BasicFilterItem`, use the
+same instance for all three capabilities in `RegisterCapabilitiesEvent`.
+
+```java
+var filter = MY_FILTER.get();
+event.registerItem(AddonCapabilities.ADDON, (stack, ctx) -> filter, filter);
+event.registerItem(AddonCapabilities.FILTER, (stack, ctx) -> filter, filter);
+event.registerItem(AddonCapabilities.CONFIGURABLE, (stack, ctx) -> filter, filter);
+```
+
+`ADDON` allows direct installation on an inventory. `FILTER` allows attachment
+to a compatible module. You can omit the last registration to use the
+`FILTER` fallback. Sharing the provider keeps editing and matching on the
+same saved configuration.
 
 `InventoryFilter` supplies a resource type, editor ID, control tree, matching predicate and
 configuration validation. The default configuration adapter stores only the `mmdlib_filter`
