@@ -263,6 +263,33 @@ public final class AutomationRoleTests {
     }
 
     @GameTest(template = "empty")
+    public static void unsupportedRelayRecoversOnceInEitherOrder(
+        GameTestHelper h) {
+        var a = place(h).automation;
+        var registries = h.getLevel().registryAccess();
+        var relay = CompanionAddons.IMPORT_RELAY.get();
+        var player = h.makeMockServerPlayerInLevel();
+        for (int bad = 0; bad < 2; bad++) {
+            var saved = a.save(registries);
+            var contents = saved.getCompound("groups")
+                .getCompound(a.group(6).id())
+                .getList("contents", Tag.TAG_COMPOUND);
+            contents.set(bad, new ItemStack(Items.FLINT).save(registries));
+            contents.set(1 - bad, new ItemStack(relay).save(registries));
+            a.load(saved, registries);
+            a.load(a.save(registries), registries);
+            a.recover(player);
+            a.recover(player);
+            require(
+                a.addon(6, bad).isEmpty() && a.addon(6, 1 - bad).is(relay)
+                    && player.getInventory().countItem(Items.FLINT) == bad + 1
+                    && player.getInventory().countItem(relay) == 0,
+                "An unsupported filter cannot claim a role or recover twice");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void legacyDuplicateRolesRecoverWithoutLosingFilters(
         GameTestHelper h) {
         var machine = place(h);

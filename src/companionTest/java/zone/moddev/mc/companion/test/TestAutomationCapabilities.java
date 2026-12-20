@@ -68,6 +68,11 @@ public final class TestAutomationCapabilities {
                     .get().getDefaultInstance()
                     .getCapability(AddonCapabilities.FILTER),
             Items.FLINT);
+        var legacyRelay = new AddonSpec(
+            ResourceLocation.parse("mmdlib_companion:legacy_relay"),
+            ResourceType.ENERGY, IoMode.INPUT, 100, 1, 0, false);
+        event.registerItem(AddonCapabilities.TRANSFER,
+            (stack, context) -> legacyRelay, Items.FLINT);
         var multi = new InventoryFilter() {
             public ResourceType<?> resource(ItemStack stack) {
                 return ResourceType.ITEMS;

@@ -465,6 +465,9 @@ public final class AutomationInventory {
                     && !stack.isEmpty()) {
                     recovery.add(stack.copy());
                     slots.setStackInSlot(addonSlot(g, c), ItemStack.EMPTY);
+                    // Clearing the parent already detached its filter. This
+                    // stack cannot claim a role.
+                    continue;
                 }
                 var provider = stack.getCapability(AddonCapabilities.ADDON);
                 if (group(g).addonsEnabled() && provider != null) {
