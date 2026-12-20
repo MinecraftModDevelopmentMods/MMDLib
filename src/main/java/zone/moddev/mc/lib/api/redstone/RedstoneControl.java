@@ -20,6 +20,7 @@ import org.jetbrains.annotations.Nullable;
 import zone.moddev.mc.lib.api.automation.ResourceGroup;
 import zone.moddev.mc.lib.api.capabilities.FaceMask;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
+import zone.moddev.mc.lib.machine.neoforge.MachineNeighbours;
 
 /**
  * Persistent per-face signal intervals and outputs discovered from machine
@@ -282,9 +283,8 @@ public final class RedstoneControl {
             }
             var direction = world(face);
             var neighbour = owner.getBlockPos().relative(direction);
-            incoming[face] = level.hasChunkAt(neighbour)
-                ? Math.clamp(level.getSignal(neighbour, direction), 0, 15)
-                : 0;
+            incoming[face] = Math.clamp(
+                MachineNeighbours.signal(level, neighbour, direction), 0, 15);
             powered |= incoming[face] > 0;
             if (mode(face) == Mode.READ)
                 paused |= matches(incoming[face], lower[face], upper[face],
@@ -337,9 +337,11 @@ public final class RedstoneControl {
         }
         if (nextComparator != comparatorLevel) {
             comparatorLevel = nextComparator;
-            level.updateNeighbourForOutputSignal(owner.getBlockPos(),
+            MachineNeighbours.updateComparators(level, owner.getBlockPos(),
                 owner.getBlockState().getBlock());
         }
+        boolean refreshShapes = connections >= 0
+            && connections != newConnections;
         if (connections != newConnections) {
             boolean firstTick = connections < 0;
             connections = newConnections;
@@ -364,14 +366,11 @@ public final class RedstoneControl {
             } else {
                 level.sendBlockUpdated(owner.getBlockPos(), state, state,
                     Block.UPDATE_CLIENTS);
-                state.updateNeighbourShapes(level, owner.getBlockPos(),
-                    Block.UPDATE_ALL);
-                outputsChanged = true;
             }
         }
-        if (outputsChanged)
-            level.updateNeighborsAt(owner.getBlockPos(),
-                owner.getBlockState().getBlock());
+        if (outputsChanged || refreshShapes)
+            MachineNeighbours.updateOutputs(level, owner.getBlockPos(),
+                owner.getBlockState(), refreshShapes);
     }
 
     public static int level(double fullness) {

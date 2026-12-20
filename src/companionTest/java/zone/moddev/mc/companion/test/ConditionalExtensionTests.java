@@ -458,6 +458,10 @@ public final class ConditionalExtensionTests {
                     .isRedstoneConductor(level, pos.east())
                     && !level.hasChunkAt(pos.east(2)),
                 "Recording the mast checks only loaded comparator targets");
+            machine.serverTick();
+            h.assertTrue(
+                machine.hasExtension("cap") && !level.hasChunkAt(pos.east(2)),
+                "Redstone sampling through the mast stays in loaded chunks");
             machine.energy.setStored(0);
             reconcile(h, machine);
             h.assertTrue(

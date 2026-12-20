@@ -13,7 +13,7 @@ import net.minecraft.world.level.redstone.NeighborUpdater;
 import net.neoforged.neoforge.event.EventHooks;
 
 /** Both vanilla notification passes read destination blocks unconditionally. */
-final class MachineNeighbours {
+public final class MachineNeighbours {
     static final int STAGED = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
     private MachineNeighbours() {
@@ -93,7 +93,33 @@ final class MachineNeighbours {
         next.updateIndirectNeighbourShapes(level, pos, Block.UPDATE_NEIGHBORS);
     }
 
-    static void updateComparators(Level level, BlockPos pos, Block source) {
+    /**
+     * Sample indirect power through a conductor without loading its neighbours.
+     */
+    public static int signal(Level level, BlockPos pos, Direction direction) {
+        if (!level.hasChunkAt(pos))
+            return 0;
+        int x = pos.getX() & 15;
+        int z = pos.getZ() & 15;
+        if (x != 0 && x != 15 && z != 0 && z != 15)
+            return level.getSignal(pos, direction);
+        var state = level.getBlockState(pos);
+        int signal = state.getSignal(level, pos, direction);
+        if (state.shouldCheckWeakPower(level, pos, direction)) {
+            for (var side : Direction.values()) {
+                if (signal >= 15)
+                    break;
+                var target = pos.relative(side);
+                if (level.hasChunkAt(target))
+                    signal = Math.max(signal,
+                        level.getDirectSignal(target, side));
+            }
+        }
+        return signal;
+    }
+
+    public static void updateComparators(Level level, BlockPos pos,
+        Block source) {
         if (comparatorEdge(level, pos))
             updateComparators(level, pos, source, loaded(level, pos));
         else
@@ -117,8 +143,16 @@ final class MachineNeighbours {
     }
 
     static void refresh(Level level, BlockPos pos, BlockState state) {
+        updateOutputs(level, pos, state, true);
+    }
+
+    /** Update wire geometry only when a connection changed. */
+    public static void updateOutputs(Level level, BlockPos pos,
+        BlockState state, boolean connectionsChanged) {
         var sides = loaded(level, pos);
-        shapes(level, pos, state, sides, Block.UPDATE_ALL, Block.UPDATE_LIMIT);
+        if (connectionsChanged)
+            shapes(level, pos, state, sides, Block.UPDATE_ALL,
+                Block.UPDATE_LIMIT);
         notify(level, pos, state.getBlock(), state, sides);
     }
 
