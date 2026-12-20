@@ -419,6 +419,43 @@ public final class ConditionalExtensionTests {
     }
 
     @GameTest(template = "empty")
+    public static void armAtChunkEdgeNeverLoadsItsNeighbour(GameTestHelper h) {
+        var level = h.getLevel();
+        var origin = h.absolutePos(BlockPos.ZERO);
+        // The arm sits diagonally east of the controller, at the chunk edge.
+        var edge = new BlockPos(origin.getX() | 15,
+            level.getMaxBuildHeight() - 6, (origin.getZ() & ~15) + 8);
+        for (int i = 0; i < 128 && level.hasChunkAt(edge.east()); i++)
+            edge = edge.east(16);
+        var pos = edge.west().north();
+        h.assertTrue(
+            level.hasChunkAt(pos) && !level.hasChunkAt(edge.east())
+                && level.isEmptyBlock(pos),
+            "Fixture needs an unloaded eastern neighbour");
+        var block = BuiltInRegistries.BLOCK.get(
+            ResourceLocation.parse("mmdlib_companion:test/conditional_still"));
+        level.setBlockAndUpdate(pos, block.defaultBlockState());
+        try {
+            var machine = (DefinedMachineEntity) level.getBlockEntity(pos);
+            machine.energy.setStored(150);
+            reconcile(h, machine);
+            h.assertTrue(
+                machine.hasExtension("base") && machine.hasExtension("tip")
+                    && !level.hasChunkAt(edge.east()),
+                "Arm installs without loading the next chunk");
+            machine.energy.setStored(0);
+            reconcile(h, machine);
+            h.assertTrue(
+                level.isEmptyBlock(edge) && level.isEmptyBlock(edge.above())
+                    && !level.hasChunkAt(edge.east()),
+                "Arm retracts without loading the next chunk");
+        } finally {
+            level.removeBlock(pos, false);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void optionalArmWaitsAcrossMoves(GameTestHelper h) {
         var machine = place(h);
         var level = h.getLevel();

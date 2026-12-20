@@ -1,7 +1,6 @@
 package zone.moddev.mc.lib.machine.neoforge;
 
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,12 +12,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.redstone.NeighborUpdater;
 
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import net.neoforged.neoforge.event.EventHooks;
 
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
 import zone.moddev.mc.lib.api.automation.ResourceGroup;
@@ -92,37 +88,11 @@ public final class MachinePorts {
                 // port block is unchanged.
                 if (pos.equals(host.getBlockPos())
                     || state.getBlock() instanceof MachineExtensionBlock) {
-                    notifyNeighbours(level, pos, state);
+                    MachineNeighbours.refresh(level, pos, state);
                 }
             }
             FeatureSync.send(host);
         }
-    }
-
-    // A remote port can sit on the outer edge of the loaded area. Both
-    // vanilla notification passes read the destination block unconditionally.
-    static void notifyNeighbours(Level level, BlockPos pos, BlockState state) {
-        var sides = EnumSet.allOf(Direction.class);
-        sides.removeIf(side -> !level.hasChunkAt(pos.relative(side)));
-        if (sides.size() == 6) {
-            state.updateNeighbourShapes(level, pos, Block.UPDATE_ALL);
-            level.updateNeighborsAt(pos, state.getBlock());
-            return;
-        }
-        // Preserve vanilla's distinct shape and neighbour update orders.
-        for (var side : List.of(Direction.WEST, Direction.EAST, Direction.NORTH,
-            Direction.SOUTH, Direction.DOWN, Direction.UP))
-            if (sides.contains(side))
-                level.neighborShapeChanged(side.getOpposite(), state,
-                    pos.relative(side), pos, Block.UPDATE_ALL,
-                    Block.UPDATE_LIMIT);
-        if (EventHooks.onNeighborNotify(level, pos, state, sides.clone(), false)
-            .isCanceled())
-            return;
-        for (var side : NeighborUpdater.UPDATE_ORDER)
-            if (sides.contains(side))
-                level.neighborChanged(pos.relative(side), state.getBlock(),
-                    pos);
     }
 
     void saveClient(CompoundTag tag) {

@@ -242,9 +242,8 @@ public final class MachinePackageItem extends Item {
                 var cell = snapshot.getPos();
                 var current = level.getBlockState(cell);
                 current.onPlace(level, cell, snapshot.getState(), false);
-                level.markAndNotifyBlock(cell, level.getChunkAt(cell),
-                    snapshot.getState(), current, snapshot.getFlags(),
-                    Block.UPDATE_LIMIT);
+                MachineNeighbours.publish(level, cell, snapshot.getState(),
+                    current, snapshot.getFlags());
             }
             level.gameEvent(player, GameEvent.BLOCK_PLACE, pos);
             var sound = state.getSoundType(level, pos, player);

@@ -98,7 +98,7 @@ final class MachineExtensions {
     private static void clearOwned(Level level, List<Part> parts) {
         for (var part : parts)
             if (part.present(level))
-                level.removeBlock(part.pos, false);
+                MachineNeighbours.remove(level, part.pos);
     }
 
     private static boolean installBatch(Level level, BlockPos origin,
@@ -113,7 +113,7 @@ final class MachineExtensions {
                 if (part.present(level))
                     continue;
                 if (level.getBlockState(origin) != state || !part.clear(level)
-                    || !level.setBlock(part.pos, part.state, Block.UPDATE_ALL))
+                    || !MachineNeighbours.set(level, part.pos, part.state))
                     return false;
                 placed.add(part);
             }
@@ -281,7 +281,7 @@ final class MachineExtensions {
         var applied = new ArrayList<BlockPos>();
         // Temporary gaps must not detach torches or other supported blocks
         // before the placement event accepts the entire rotation.
-        int staging = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        int staging = MachineNeighbours.STAGED;
         boolean committed = false;
         try {
             for (var pos : next.keySet()) {
@@ -300,21 +300,12 @@ final class MachineExtensions {
                 || next.entrySet().stream().anyMatch(
                     e -> level.getBlockState(e.getKey()) != e.getValue()))
                 return false;
-            committed = level.setBlock(origin, after, Block.UPDATE_ALL);
+            committed = MachineNeighbours.set(level, origin, after);
             if (committed) {
                 recordMove(level, host, moving);
-                for (var pos : applied) {
-                    var current = next.get(pos);
-                    if (level.getBlockState(pos) != current)
-                        continue;
-                    level.updateNeighborsAt(pos, original.get(pos).getBlock());
-                    original.get(pos).updateIndirectNeighbourShapes(level, pos,
-                        Block.UPDATE_NEIGHBORS);
-                    current.updateNeighbourShapes(level, pos,
-                        Block.UPDATE_NEIGHBORS);
-                    current.updateIndirectNeighbourShapes(level, pos,
-                        Block.UPDATE_NEIGHBORS);
-                }
+                for (var pos : applied)
+                    MachineNeighbours.changed(level, pos, original.get(pos),
+                        next.get(pos));
                 host.requests.schedule();
             }
             return committed;
@@ -374,9 +365,7 @@ final class MachineExtensions {
     static void remove(Level level, BlockPos origin, BlockState state) {
         if (level.isClientSide || level.restoringBlockSnapshots)
             return;
-        for (var part : parts(state, origin))
-            if (part.present(level))
-                level.removeBlock(part.pos, false);
+        clearOwned(level, parts(state, origin));
     }
 
     static void repair(Level level, BlockPos pos, BlockState state) {

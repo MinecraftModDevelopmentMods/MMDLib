@@ -150,7 +150,7 @@ public final class MachineExtensionBlock extends Block {
         var base = controllerPos(state, pos);
         if (level.hasChunkAt(base)
             && !belongsTo(state, level.getBlockState(base)))
-            level.removeBlock(pos, false);
+            MachineNeighbours.remove(level, pos);
         else
             level.scheduleTick(pos, this, 100);
     }

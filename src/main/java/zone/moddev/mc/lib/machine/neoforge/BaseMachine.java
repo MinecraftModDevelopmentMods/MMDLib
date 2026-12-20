@@ -68,7 +68,8 @@ public abstract class BaseMachine extends BlockEntity
             return false;
         packaging = true;
         try {
-            return level.removeBlock(worldPosition, false) && isRemoved();
+            return MachineNeighbours.remove(level, worldPosition)
+                && isRemoved();
         } finally {
             packaging = false;
         }

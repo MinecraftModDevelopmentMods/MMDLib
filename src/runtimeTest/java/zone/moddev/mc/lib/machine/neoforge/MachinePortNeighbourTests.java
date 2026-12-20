@@ -36,8 +36,7 @@ public final class MachinePortNeighbourTests {
         };
         NeoForge.EVENT_BUS.addListener(capture);
         try {
-            MachinePorts.notifyNeighbours(level, port,
-                level.getBlockState(port));
+            MachineNeighbours.refresh(level, port, level.getBlockState(port));
         } finally {
             NeoForge.EVENT_BUS.unregister(capture);
         }

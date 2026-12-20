@@ -1,0 +1,129 @@
+package zone.moddev.mc.lib.machine.neoforge;
+
+import java.util.EnumSet;
+import java.util.List;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.redstone.NeighborUpdater;
+
+import net.neoforged.neoforge.event.EventHooks;
+
+/** Both vanilla notification passes read destination blocks unconditionally. */
+final class MachineNeighbours {
+    static final int STAGED = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+
+    private MachineNeighbours() {
+    }
+
+    private static EnumSet<Direction> loaded(Level level, BlockPos pos) {
+        var sides = EnumSet.allOf(Direction.class);
+        sides.removeIf(side -> !level.hasChunkAt(pos.relative(side)));
+        return sides;
+    }
+
+    static boolean set(Level level, BlockPos pos, BlockState next) {
+        if (!level.hasChunkAt(pos))
+            return false;
+        if (loaded(level, pos).size() == 6)
+            return level.setBlock(pos, next, Block.UPDATE_ALL);
+        var old = level.getBlockState(pos);
+        if (!level.setBlock(pos, next, STAGED))
+            return false;
+        if (!level.captureBlockSnapshots)
+            changed(level, pos, old, next);
+        else if (next.getBlock() instanceof MachineExtensionBlock part) {
+            // A veto must restore the footprint without notifying neighbours.
+            var origin = part.controllerPos(next, pos);
+            if (level.hasChunkAt(origin) && level
+                .getBlockEntity(origin) instanceof DefinedMachineEntity owner)
+                owner.afterPlacement(() -> changed(level, pos, old, next));
+        }
+        return true;
+    }
+
+    static boolean remove(Level level, BlockPos pos) {
+        return level.hasChunkAt(pos)
+            && set(level, pos, level.getFluidState(pos).createLegacyBlock());
+    }
+
+    /**
+     * Publish a captured package cell only after the entire placement succeeds.
+     */
+    static void publish(Level level, BlockPos pos, BlockState old,
+        BlockState next, int flags) {
+        boolean edge = loaded(level, pos).size() != 6;
+        level.markAndNotifyBlock(pos, level.getChunkAt(pos), old, next,
+            edge ? STAGED : flags, Block.UPDATE_LIMIT);
+        if (edge)
+            changed(level, pos, old, next);
+    }
+
+    /** Staged writes notify with the old block and propagate the new shape. */
+    static void changed(Level level, BlockPos pos, BlockState old,
+        BlockState next) {
+        if (!level.hasChunkAt(pos) || level.getBlockState(pos) != next)
+            return;
+        var sides = loaded(level, pos);
+        notify(level, pos, old.getBlock(), next, sides);
+        if (next.hasAnalogOutputSignal())
+            updateComparators(level, pos, next.getBlock(), sides);
+        old.updateIndirectNeighbourShapes(level, pos, Block.UPDATE_NEIGHBORS);
+        shapes(level, pos, next, sides, Block.UPDATE_NEIGHBORS,
+            Block.UPDATE_LIMIT - 1);
+        next.updateIndirectNeighbourShapes(level, pos, Block.UPDATE_NEIGHBORS);
+    }
+
+    // NeoForge checks the first cell but can also look through a conductor.
+    private static void updateComparators(Level level, BlockPos pos,
+        Block source, EnumSet<Direction> sides) {
+        for (var side : sides) {
+            var adjacent = pos.relative(side);
+            var state = level.getBlockState(adjacent);
+            state.onNeighborChange(level, adjacent, pos);
+            var beyond = adjacent.relative(side);
+            if (state.isRedstoneConductor(level, adjacent)
+                && level.hasChunkAt(beyond)) {
+                var target = level.getBlockState(beyond);
+                if (target.getWeakChanges(level, beyond))
+                    level.neighborChanged(target, beyond, source, pos, false);
+            }
+        }
+    }
+
+    static void refresh(Level level, BlockPos pos, BlockState state) {
+        var sides = loaded(level, pos);
+        shapes(level, pos, state, sides, Block.UPDATE_ALL, Block.UPDATE_LIMIT);
+        notify(level, pos, state.getBlock(), state, sides);
+    }
+
+    private static void shapes(Level level, BlockPos pos, BlockState state,
+        EnumSet<Direction> sides, int flags, int limit) {
+        if (sides.size() == 6) {
+            state.updateNeighbourShapes(level, pos, flags, limit);
+            return;
+        }
+        for (var side : List.of(Direction.WEST, Direction.EAST, Direction.NORTH,
+            Direction.SOUTH, Direction.DOWN, Direction.UP))
+            if (sides.contains(side))
+                level.neighborShapeChanged(side.getOpposite(), state,
+                    pos.relative(side), pos, flags, limit);
+    }
+
+    private static void notify(Level level, BlockPos pos, Block source,
+        BlockState state, EnumSet<Direction> sides) {
+        if (sides.size() == 6) {
+            level.updateNeighborsAt(pos, source);
+            return;
+        }
+        if (EventHooks.onNeighborNotify(level, pos, state, sides.clone(), false)
+            .isCanceled())
+            return;
+        for (var side : NeighborUpdater.UPDATE_ORDER)
+            if (sides.contains(side))
+                level.neighborChanged(pos.relative(side), source, pos);
+    }
+}
