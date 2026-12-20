@@ -37,6 +37,10 @@ public final class FilterWidgets {
             return false;
         }
 
+        default boolean keyReleased(int key, int scan, int modifiers) {
+            return false;
+        }
+
         default boolean character(char value, int modifiers) {
             return false;
         }

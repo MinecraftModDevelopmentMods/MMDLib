@@ -151,6 +151,12 @@ final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
     }
 
     @Override
+    public boolean keyReleased(int key, int scan, int modifiers) {
+        return fragment.keyReleased(key, scan, modifiers)
+            || super.keyReleased(key, scan, modifiers);
+    }
+
+    @Override
     public void removed() {
         fragment.removed();
         super.removed();

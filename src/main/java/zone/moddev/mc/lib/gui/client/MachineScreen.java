@@ -615,6 +615,9 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
 
     @Override
     public boolean keyReleased(int key, int scan, int modifiers) {
+        if (addonDialog.controls != null
+            && addonDialog.controls.keyReleased(key, scan, modifiers))
+            return true;
         if (drawers.keyReleased(key, scan, modifiers))
             return true;
         updateBehaviors();

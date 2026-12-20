@@ -1,18 +1,25 @@
 package zone.moddev.mc.companion.test;
 
+import io.netty.buffer.Unpooled;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.MenuScreens;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
 
 import zone.moddev.mc.companion.CompanionAddons;
 import zone.moddev.mc.companion.ProcessorEntity;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
+import zone.moddev.mc.lib.common.item.BasicFilterMenu;
 import zone.moddev.mc.lib.gui.client.AddonDialog;
 import zone.moddev.mc.lib.gui.client.MachineScreen;
 import zone.moddev.mc.lib.gui.layout.AutomationLayout;
 import zone.moddev.mc.lib.gui.model.containers.PlayerInventoryElement;
+import zone.moddev.mc.lib.gui.runtime.ScreenRuntime;
 import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
 
 /**
@@ -22,6 +29,39 @@ import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
 final class AutomationClientSmoke {
     private static int stage;
     private static int compactHeight;
+
+    private static void checkEditorKeys(Screen screen) {
+        // Tab focuses the toggle without sending a configuration change.
+        if (!screen.keyPressed(258, 0, 0) || !screen.keyReleased(258, 0, 0))
+            throw new AssertionError(
+                "Focused filter missed Tab press or release in "
+                    + screen.getClass().getSimpleName());
+    }
+
+    private static void checkHeldEditorKeys(MachineScreen parent,
+        ItemStack stack) {
+        var client = Minecraft.getInstance();
+        var inventory = client.player.getInventory();
+        var data = new RegistryFriendlyByteBuf(Unpooled.buffer(),
+            client.level.registryAccess());
+        try {
+            data.writeInt(inventory.selected);
+            ItemStack.STREAM_CODEC.encode(data, stack);
+            var menu = BasicFilterMenu.client(0, inventory, data);
+            menu.getSlot(0).set(stack.copy());
+            var screen = MenuScreens
+                .getScreenFactory(ScreenRuntime.BASIC_ADDON.get()).orElseThrow()
+                .create(menu, inventory, stack.getHoverName());
+            screen.init(client, parent.width, parent.height);
+            try {
+                checkEditorKeys(screen);
+            } finally {
+                screen.removed();
+            }
+        } finally {
+            data.release();
+        }
+    }
 
     private static zone.moddev.mc.lib.gui.layout.Rect automationBounds(
         MachineScreen screen) {
@@ -303,6 +343,8 @@ final class AutomationClientSmoke {
                 mc.getMainRenderTarget(), m -> {
                 });
             var popup = screen.addonBounds().orElseThrow();
+            checkEditorKeys(screen);
+            checkHeldEditorKeys(screen, a.addon(0, 1));
             if (!screen.mouseClicked(popup.x() + 12, popup.y() + 31, 0))
                 throw new AssertionError("Mode toggle accepts clicks");
             stage++;

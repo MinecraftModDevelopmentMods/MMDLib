@@ -42,6 +42,11 @@ final class FilterCustomBehavior
         return instance != null && instance.key(key, scan, modifiers);
     }
 
+    @Override
+    public boolean keyReleased(int key, int scan, int modifiers) {
+        return instance != null && instance.keyReleased(key, scan, modifiers);
+    }
+
     public boolean charTyped(char c, int modifiers) {
         return instance != null && instance.character(c, modifiers);
     }
