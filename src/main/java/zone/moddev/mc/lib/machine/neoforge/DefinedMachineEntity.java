@@ -487,7 +487,7 @@ public class DefinedMachineEntity extends BaseMachine
 
     @Override
     public void setChanged() {
-        if (level == null || definition.behavior().extensions().isEmpty()) {
+        if (level == null) {
             super.setChanged();
             return;
         }

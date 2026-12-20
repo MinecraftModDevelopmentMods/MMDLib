@@ -12,7 +12,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -265,7 +264,7 @@ final class MachineExtensions {
             return false;
         var old = parts(before, origin);
         if (old.isEmpty())
-            return level.setBlock(origin, after, Block.UPDATE_ALL);
+            return MachineNeighbours.set(level, origin, after);
         if (!editable(level, before, origin, player)
             || level.restoringBlockSnapshots || level.captureBlockSnapshots)
             return false;

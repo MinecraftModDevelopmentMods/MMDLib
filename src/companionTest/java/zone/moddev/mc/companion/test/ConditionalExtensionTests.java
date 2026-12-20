@@ -418,15 +418,55 @@ public final class ConditionalExtensionTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty")
-    public static void armAtChunkEdgeNeverLoadsItsNeighbour(GameTestHelper h) {
+    private static BlockPos easternEdge(GameTestHelper h) {
         var level = h.getLevel();
         var origin = h.absolutePos(BlockPos.ZERO);
-        // The arm sits diagonally east of the controller, at the chunk edge.
         var edge = new BlockPos(origin.getX() | 15,
             level.getMaxBuildHeight() - 6, (origin.getZ() & ~15) + 8);
         for (int i = 0; i < 128 && level.hasChunkAt(edge.east()); i++)
             edge = edge.east(16);
+        return edge;
+    }
+
+    @GameTest(template = "empty")
+    public static void standaloneControllerStaysInLoadedChunks(
+        GameTestHelper h) {
+        var level = h.getLevel();
+        var edge = easternEdge(h).below(4);
+        h.assertTrue(
+            level.hasChunkAt(edge) && !level.hasChunkAt(edge.east())
+                && level.isEmptyBlock(edge),
+            "Fixture needs an unloaded eastern neighbour");
+        var player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        var hand = InteractionHand.MAIN_HAND;
+        var stack = new ItemStack(MachineContent
+            .item(ResourceLocation.parse("mmdlib_companion:test/fluid_still")));
+        player.setItemInHand(hand, stack);
+        var hit = new BlockHitResult(Vec3.atCenterOf(edge), Direction.UP, edge,
+            false);
+        try {
+            h.assertTrue(
+                stack.useOn(new UseOnContext(player, hand, hit))
+                    .consumesAction() && !level.hasChunkAt(edge.east()),
+                "Captured item placement must stay in loaded chunks");
+            var machine = (DefinedMachineEntity) level.getBlockEntity(edge);
+            h.assertTrue(
+                WrenchActions.rotate(machine) && !level.hasChunkAt(edge.east()),
+                "Rotation and dirty marking must stay in loaded chunks");
+        } finally {
+            level.setBlock(edge, Blocks.AIR.defaultBlockState(),
+                net.minecraft.world.level.block.Block.UPDATE_CLIENTS
+                    | net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void armAtChunkEdgeNeverLoadsItsNeighbour(GameTestHelper h) {
+        var level = h.getLevel();
+        // The arm sits diagonally east of the controller, at the chunk edge.
+        var edge = easternEdge(h);
         var pos = edge.west().north();
         h.assertTrue(
             level.hasChunkAt(pos) && !level.hasChunkAt(edge.east())

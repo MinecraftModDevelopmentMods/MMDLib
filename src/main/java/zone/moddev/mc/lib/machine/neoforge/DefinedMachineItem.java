@@ -46,7 +46,8 @@ public final class DefinedMachineItem extends BlockItem {
         var level = context.getLevel();
         var pos = context.getClickedPos();
         var footprint = MachineExtensions.placement(context, state);
-        if (footprint == null || !super.placeBlock(context, state))
+        if (footprint == null
+            || !MachineNeighbours.placeController(level, pos, state))
             return false;
         // Include all children in NeoForge's captured placement so a veto
         // restores the entire footprint.

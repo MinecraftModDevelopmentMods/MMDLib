@@ -42,18 +42,30 @@ public final class MachineNeighbours {
     }
 
     static boolean set(Level level, BlockPos pos, BlockState next) {
+        return set(level, pos, next, Block.UPDATE_ALL);
+    }
+
+    static boolean placeController(Level level, BlockPos pos, BlockState next) {
+        // Keep BlockItem's immediate rendering flag on ordinary placements.
+        return set(level, pos, next, Block.UPDATE_ALL | Block.UPDATE_IMMEDIATE);
+    }
+
+    private static boolean set(Level level, BlockPos pos, BlockState next,
+        int flags) {
         if (!level.hasChunkAt(pos))
             return false;
         if (!needsStaging(level, pos, next))
-            return level.setBlock(pos, next, Block.UPDATE_ALL);
+            return level.setBlock(pos, next, flags);
         var old = level.getBlockState(pos);
         if (!level.setBlock(pos, next, STAGED))
             return false;
         if (!level.captureBlockSnapshots)
             changed(level, pos, old, next);
-        else if (next.getBlock() instanceof MachineExtensionBlock part) {
+        else {
             // A veto must restore the footprint without notifying neighbours.
-            var origin = part.controllerPos(next, pos);
+            var origin = next.getBlock() instanceof MachineExtensionBlock part
+                ? part.controllerPos(next, pos)
+                : pos;
             if (level.hasChunkAt(origin) && level
                 .getBlockEntity(origin) instanceof DefinedMachineEntity owner)
                 owner.afterPlacement(() -> changed(level, pos, old, next));
