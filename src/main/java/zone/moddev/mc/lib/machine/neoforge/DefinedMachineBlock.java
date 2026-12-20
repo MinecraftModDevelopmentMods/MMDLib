@@ -261,11 +261,12 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
         if (level.isClientSide() || level.restoringBlockSnapshots)
             return;
         if (level.getBlockEntity(pos) instanceof DefinedMachineEntity host) {
-            boolean restored = host.requests.restoredFootprint;
-            host.requests.restoredFootprint = false;
-            if (!restored && !extensions.isEmpty()
+            boolean planned = host.requests.plannedFootprint;
+            host.requests.plannedFootprint = false;
+            if (!planned && !extensions.isEmpty()
                 && !state.is(previous.getBlock())
-                && !level.captureBlockSnapshots)
+                && !level.captureBlockSnapshots
+                && !MachineNeighbours.placingController(level, pos, state))
                 MachineExtensions.install(level, pos, state,
                     MachineExtensions.parts(state, pos).stream()
                         .filter(part -> part.spec().when() == null).toList());

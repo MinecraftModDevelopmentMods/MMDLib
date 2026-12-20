@@ -56,9 +56,45 @@ public final class MachineNeighbours {
         return set(level, pos, next, Block.UPDATE_ALL);
     }
 
+    private record ControllerWrite(Level level, BlockPos pos,
+        BlockState state) {
+    }
+    private static final ThreadLocal<ControllerWrite> WRITING = new ThreadLocal<>();
+
+    static boolean placingController(Level level, BlockPos pos,
+        BlockState state) {
+        var write = WRITING.get();
+        return write != null && write.level == level && write.pos.equals(pos)
+            && write.state == state;
+    }
+
     static boolean placeController(Level level, BlockPos pos, BlockState next) {
-        // Keep BlockItem's immediate rendering flag on ordinary placements.
-        return set(level, pos, next, Block.UPDATE_ALL | Block.UPDATE_IMMEDIATE);
+        int flags = Block.UPDATE_ALL | Block.UPDATE_IMMEDIATE;
+        if (level.isClientSide
+            || !(next.getBlock() instanceof DefinedMachineBlock block)
+            || block.extensions.isEmpty())
+            return set(level, pos, next, flags);
+        // Captured placements receive onPlace after the item call returns.
+        // Even an empty plan must suppress the direct-world fallback.
+        if (level.captureBlockSnapshots) {
+            if (!set(level, pos, next, flags))
+                return false;
+            if (level.getBlockEntity(pos) instanceof DefinedMachineEntity host)
+                host.requests.plannedFootprint = true;
+            return true;
+        }
+        // Otherwise onPlace runs inside set, before we can mark the host.
+        // Neighbour callbacks may place other controllers synchronously.
+        var previous = WRITING.get();
+        WRITING.set(new ControllerWrite(level, pos.immutable(), next));
+        try {
+            return set(level, pos, next, flags);
+        } finally {
+            if (previous == null)
+                WRITING.remove();
+            else
+                WRITING.set(previous);
+        }
     }
 
     private static boolean set(Level level, BlockPos pos, BlockState next,

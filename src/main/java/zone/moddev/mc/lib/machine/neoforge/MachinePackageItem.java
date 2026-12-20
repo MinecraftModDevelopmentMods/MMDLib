@@ -247,7 +247,7 @@ public final class MachinePackageItem extends Item {
                         part -> !part.forOwner(restored).unobstructed(level)))
                     return InteractionResult.FAIL;
                 MachineExtensions.recordMove(level, restored, requested);
-                restored.requests.restoredFootprint = true;
+                restored.requests.plannedFootprint = true;
                 restored.requests.schedule();
             }
             host.setChanged();

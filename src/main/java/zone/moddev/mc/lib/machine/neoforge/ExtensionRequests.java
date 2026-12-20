@@ -24,8 +24,8 @@ final class ExtensionRequests {
     private final Set<String> installed = new HashSet<>();
     private final Set<String> retracted = new HashSet<>();
     private final DefinedMachineEntity owner;
-    // Unpacking installs its complete approved footprint before onPlace.
-    boolean restoredFootprint;
+    // Captured item placements and unpacking own their complete footprint.
+    boolean plannedFootprint;
     private VisualVariables variables;
     private final Map<String, ExtensionStatus> reported = new HashMap<>();
     final ChangeSignal changes = new ChangeSignal();
