@@ -602,6 +602,35 @@ public final class ConditionalExtensionTests {
     }
 
     @GameTest(template = "empty")
+    public static void rotationChecksTheActiveCapShape(GameTestHelper h) {
+        var machine = place(h);
+        var level = h.getLevel();
+        var pos = machine.getBlockPos();
+        machine.energy.setStored(300);
+        reconcile(h, machine);
+        var target = pos.south().above();
+        var chicken = net.minecraft.world.entity.EntityType.CHICKEN
+            .create(level);
+        chicken.setPos(Vec3.atBottomCenterOf(target));
+        h.assertTrue(level.addFreshEntity(chicken),
+            "Place a short entity under the proposed cap");
+        try {
+            h.assertTrue(
+                !WrenchActions.rotate(machine) && machine.hasExtension("cap")
+                    && level.isEmptyBlock(target),
+                "The full-cube fallback would overlap the chicken");
+            machine.energy.setStored(350);
+            h.assertTrue(
+                WrenchActions.rotate(machine) && machine.hasExtension("cap")
+                    && !level.isEmptyBlock(target),
+                "The active top plate leaves room below it");
+        } finally {
+            chicken.discard();
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void mastWaitsForEveryCell(GameTestHelper h) {
         var machine = place(h);
         var level = h.getLevel();

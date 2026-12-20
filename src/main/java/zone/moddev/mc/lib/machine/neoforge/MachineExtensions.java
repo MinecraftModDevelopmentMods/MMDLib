@@ -15,7 +15,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.event.EventHooks;
@@ -30,7 +32,25 @@ final class MachineExtensions {
     private MachineExtensions() {
     }
 
-    record Part(MachineExtension spec, BlockPos pos, BlockState state) {
+    record Part(MachineExtension spec, BlockPos pos, BlockState state,
+        VoxelShape plannedShape) {
+        // The world may still have the old facing, no controller, or a staged
+        // controller whose saved inputs have not been restored yet.
+        Part forOwner(DefinedMachineEntity owner) {
+            if (!spec.collision() || spec.appearance().shapes().isEmpty())
+                return this;
+            return new Part(spec, pos, state, owner.extensionShape(spec,
+                state.getValue(BlockStateProperties.FACING)));
+        }
+
+        boolean unobstructed(Level level) {
+            if (plannedShape == null)
+                return level.isUnobstructed(state, pos,
+                    CollisionContext.empty());
+            return level.isUnobstructed(null,
+                plannedShape.move(pos.getX(), pos.getY(), pos.getZ()));
+        }
+
         boolean present(Level level) {
             return level.hasChunkAt(pos) && level.getBlockState(pos) == state;
         }
@@ -38,7 +58,7 @@ final class MachineExtensions {
             return !level.isOutsideBuildHeight(pos)
                 && level.getWorldBorder().isWithinBounds(pos)
                 && level.hasChunkAt(pos) && level.isEmptyBlock(pos)
-                && level.isUnobstructed(state, pos, CollisionContext.empty());
+                && unobstructed(level);
         }
     }
 
@@ -52,16 +72,21 @@ final class MachineExtensions {
             var child = (MachineExtensionBlock) BuiltInRegistries.BLOCK
                 .get(spec.block());
             result.add(new Part(spec, origin.offset(spec.offset(facing)),
-                child.oriented(facing)));
+                child.oriented(facing), null));
         }
         return result;
+    }
+
+    static boolean needsPreview(DefinedMachineBlock block) {
+        return block.extensions.stream().anyMatch(e -> e.when() != null
+            || e.collision() && !e.appearance().shapes().isEmpty());
     }
 
     private static List<Part> initial(BlockState state,
         BlockPlaceContext context) {
         var origin = context.getClickedPos();
         if (!(state.getBlock() instanceof DefinedMachineBlock block)
-            || block.extensions.stream().noneMatch(e -> e.when() != null))
+            || !needsPreview(block))
             return parts(state, origin);
         // Schema defaults are placeholders. Real capacity, initial slots and
         // processor values only exist on an initialized machine.
@@ -71,7 +96,8 @@ final class MachineExtensions {
             var portable = preview.portable();
             if (portable != null)
                 portable.placed(context.getItemInHand().copy());
-            return requested(state, origin, preview);
+            return requested(state, origin, preview).stream()
+                .map(p -> p.forOwner(preview)).toList();
         } finally {
             preview.setRemoved();
         }
@@ -258,8 +284,8 @@ final class MachineExtensions {
                 if (!level.hasChunkAt(pos) || level.isOutsideBuildHeight(pos)
                     || !level.getWorldBorder().isWithinBounds(pos)
                     || !original.containsKey(pos) && !level.isEmptyBlock(pos)
-                    || !part.present(level) && !level.isUnobstructed(part.state,
-                        pos, CollisionContext.empty())) {
+                    || !part.present(level)
+                        && !part.forOwner(host).unobstructed(level)) {
                     available = false;
                     break;
                 }
@@ -353,7 +379,8 @@ final class MachineExtensions {
                         .noneMatch(p -> missing.contains(p.spec.id()))
                     && batch.stream().anyMatch(p -> moved.stream()
                         .anyMatch(old -> old.spec == p.spec))) {
-                    installBatch(level, origin, after, batch,
+                    installBatch(level, origin, after,
+                        batch.stream().map(p -> p.forOwner(host)).toList(),
                         new ArrayList<>());
                     recordMove(level, host, batch);
                 }

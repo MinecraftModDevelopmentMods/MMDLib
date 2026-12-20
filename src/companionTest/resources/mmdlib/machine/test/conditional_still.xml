@@ -17,7 +17,12 @@
     </group>
     <group id="mast" auto-repair="false" when="$energy.energy.stored &gt; 200" atomic="true" required-for-processing="true">
       <extension id="shaft" offset="1 0 0" auto-repair="true"><appearance invisible="true"/></extension>
-      <extension id="cap" offset="1 1 0"><appearance invisible="true"/></extension>
+      <extension id="cap" offset="1 1 0">
+        <appearance invisible="true"/>
+        <shapes>
+          <shape id="plate" bounds="0 14 0 16 16 16" when="$energy.energy.stored == 350"/>
+        </shapes>
+      </extension>
     </group>
   </extensions>
 </machine>

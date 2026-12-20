@@ -144,9 +144,10 @@ public final class MachinePackageItem extends Item {
             return InteractionResult.FAIL;
         var broken = data.getCompound("broken_extensions").getAllKeys();
         var requested = MachineExtensions.parts(state, pos);
+        var planned = requested;
         if (block instanceof DefinedMachineBlock machineBlock
-            && (!broken.isEmpty() || machineBlock.extensions.stream()
-                .anyMatch(e -> e.when() != null))) {
+            && (!broken.isEmpty()
+                || MachineExtensions.needsPreview(machineBlock))) {
             // Validate against detached saved inputs. Never expose the
             // inventory
             // in the world before the placement event has accepted all cells.
@@ -159,6 +160,8 @@ public final class MachinePackageItem extends Item {
                     level.registryAccess());
                 requested = MachineExtensions.moving(state, pos, preview,
                     broken);
+                planned = requested.stream().map(p -> p.forOwner(preview))
+                    .toList();
             } catch (RuntimeException failure) {
                 com.mojang.logging.LogUtils.getLogger()
                     .warn("Could not inspect packaged {}", type, failure);
@@ -167,7 +170,7 @@ public final class MachinePackageItem extends Item {
                 preview.setRemoved();
             }
         }
-        var footprint = MachineExtensions.placement(level, requested, player);
+        var footprint = MachineExtensions.placement(level, planned, player);
         if (footprint == null)
             return InteractionResult.FAIL;
         // Own this placement transaction just like MultiblockPlacement. Only an
@@ -225,7 +228,9 @@ public final class MachinePackageItem extends Item {
             if (host instanceof DefinedMachineEntity restored
                 && !restored.definition.behavior().extensions().isEmpty()) {
                 if (!MachineExtensions.moving(state, pos, restored, broken)
-                    .equals(requested))
+                    .equals(requested)
+                    || footprint.stream().anyMatch(
+                        part -> !part.forOwner(restored).unobstructed(level)))
                     return InteractionResult.FAIL;
                 MachineExtensions.recordMove(level, restored, requested);
                 restored.requests.restoredFootprint = true;
