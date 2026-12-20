@@ -5,6 +5,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -49,6 +52,41 @@ public final class ConditionalExtensionTests {
         var level = h.getLevel();
         machine.getBlockState().tick(level, machine.getBlockPos(),
             level.random);
+    }
+
+    @GameTest(template = "empty")
+    public static void unsafePackageDepthLeavesMachineAndContentsInPlace(
+        GameTestHelper h) {
+        var machine = PortingHooksTests.place(h, "battery_workshop");
+        var origin = machine.getBlockPos();
+        var player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.setPos(Vec3.atCenterOf(origin.west(2)));
+        var wrench = new ItemStack(MMDLib.MMD_WRENCH.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, wrench);
+        var item = BuiltInRegistries.ITEM.get(MachineContent.PACKAGE);
+        var nested = new ItemStack(item);
+        // Small payload, close enough to the depth limit that saving it again
+        // is unsafe.
+        var data = new CompoundTag();
+        var child = data;
+        for (int i = 0; i < (Tag.MAX_DEPTH - 32) / 2; i++) {
+            var list = new ListTag();
+            child.put("contents", list);
+            child = new CompoundTag();
+            list.add(child);
+        }
+        nested.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+            net.minecraft.world.item.component.CustomData.of(data));
+        var storage = machine.items.inventory("left_output");
+        storage.setStackInSlot(0, nested);
+        h.assertTrue(
+            !WrenchActions.pickup(machine, player, wrench)
+                && h.getLevel().getBlockEntity(origin) == machine
+                && storage.getStackInSlot(0) == nested
+                && player.getInventory().countItem(item) == 0,
+            "Unsafe nesting must be rejected before ownership changes");
+        h.succeed();
     }
 
     @GameTest(template = "empty")

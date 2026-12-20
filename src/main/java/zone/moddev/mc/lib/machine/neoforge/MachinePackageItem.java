@@ -5,6 +5,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -60,11 +61,34 @@ public final class MachinePackageItem extends Item {
         }
         // Avoid producing an item that cannot be sent through vanilla's bounded
         // NBT reader.
-        if (payload.sizeInBytes() > 1_000_000)
+        if (!fitsDepth(payload, Tag.MAX_DEPTH - 32)
+            || payload.sizeInBytes() > 1_000_000)
             return ItemStack.EMPTY;
         BlockItem.setBlockEntityData(packageStack, machine.getType(), payload);
         return packageStack;
     }
+
+    // Leave room for the item components, inventory and player/chunk save
+    // wrappers.
+    // Only compounds and lists consume reader depth, even inside another
+    // package.
+    private static boolean fitsDepth(Tag tag, int remaining) {
+        if (tag instanceof CompoundTag compound) {
+            if (remaining <= 0)
+                return false;
+            for (var key : compound.getAllKeys())
+                if (!fitsDepth(compound.get(key), remaining - 1))
+                    return false;
+        } else if (tag instanceof ListTag list) {
+            if (remaining <= 0)
+                return false;
+            for (var entry : list)
+                if (!fitsDepth(entry, remaining - 1))
+                    return false;
+        }
+        return true;
+    }
+
     private static CompoundTag payload(ItemStack stack) {
         return stack
             .getOrDefault(DataComponents.BLOCK_ENTITY_DATA, CustomData.EMPTY)
