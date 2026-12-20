@@ -10,7 +10,12 @@ import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.fluids.FluidStack;
 
+import org.joml.Matrix4fc;
+import org.joml.Vector3f;
+
 import org.lwjgl.opengl.GL11;
+
+import zone.moddev.mc.lib.gui.layout.Rect;
 
 public final class RecipeFluidRenderer {
     private RecipeFluidRenderer() {
@@ -32,6 +37,19 @@ public final class RecipeFluidRenderer {
             extensions.getTintColor(stack), opacity);
     }
 
+    // GUI scissors use screen coordinates even when a drawer translates its
+    // rows.
+    static Rect screenBounds(Matrix4fc pose, int x, int y, int width,
+        int height) {
+        var min = new Vector3f();
+        var max = new Vector3f();
+        pose.transformAab(x, y, 0, x + width, y + height, 0, min, max);
+        int left = (int) Math.floor(min.x);
+        int top = (int) Math.floor(min.y);
+        return new Rect(left, top, (int) Math.ceil(max.x) - left,
+            (int) Math.ceil(max.y) - top);
+    }
+
     private static void draw(GuiGraphics graphics, int x, int y, int width,
         int height, net.minecraft.resources.ResourceLocation texture, int tint,
         float opacity) {
@@ -47,7 +65,10 @@ public final class RecipeFluidRenderer {
                 ((tint >>> 8) & 255) / 255f, (tint & 255) / 255f,
                 Math.min(1, opacity) * (tint >>> 24) / 255f);
             RenderSystem.enableBlend();
-            graphics.enableScissor(x, y, x + width, y + height);
+            var clip = screenBounds(graphics.pose().last().pose(), x, y, width,
+                height);
+            graphics.enableScissor(clip.x(), clip.y(), clip.right(),
+                clip.bottom());
             try {
                 for (int dy = 0; dy < height; dy += 16)
                     for (int dx = 0; dx < width; dx += 16)
