@@ -29,6 +29,10 @@ a transfer. Network integrations must leave machine-owned scheduling to the host
 
 A filter can override `InventoryFilter.supportsResource` to attach to several
 types of module. Ordinary filters match just their declared resource.
+Each sample grid uses its own resource type to interpret the cursor. The default
+implementation handles items and fluids and honours the three-argument
+`sample` override for the primary type. Override the resource-aware `sample`
+overload to handle additional custom types.
 
 ## Machine integration
 

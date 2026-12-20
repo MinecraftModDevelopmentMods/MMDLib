@@ -33,18 +33,27 @@ public interface InventoryFilter extends InventoryAddon, ConfigurableAddon {
     boolean matches(ItemStack filter, Object resource,
         HolderLookup.Provider registries);
 
-    /**
-     * Derive an approved sample from the authoritative cursor; never trust
-     * client item NBT.
-     */
+    /** Resolve a supported grid's sample from the authoritative cursor. */
+    default String sample(ResourceType<?> type, ItemStack filter,
+        ItemStack cursor, HolderLookup.Provider registries) {
+        return type == resource(filter)
+            ? sample(filter, cursor, registries)
+            : sampleId(type, cursor);
+    }
+
+    /** Derive a sample for this filter's primary resource. */
     default String sample(ItemStack filter, ItemStack cursor,
         HolderLookup.Provider registries) {
+        return sampleId(resource(filter), cursor);
+    }
+
+    private static String sampleId(ResourceType<?> type, ItemStack cursor) {
         if (cursor.isEmpty())
             return "";
-        if (resource(filter) == ResourceType.ITEMS)
+        if (type == ResourceType.ITEMS)
             return net.minecraft.core.registries.BuiltInRegistries.ITEM
                 .getKey(cursor.getItem()).toString();
-        if (resource(filter) == ResourceType.FLUIDS) {
+        if (type == ResourceType.FLUIDS) {
             var fluid = net.neoforged.neoforge.fluids.FluidUtil
                 .getFluidContained(cursor);
             return fluid

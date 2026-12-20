@@ -554,7 +554,7 @@ public interface FilterControl extends Element {
                 return false;
             if (edit.index() < 0 || edit.index() >= count
                 || !(edit.provider() instanceof InventoryFilter filter)
-                || resource != filter.resource(edit.filter()))
+                || !filter.supportsResource(edit.filter(), resource))
                 return false;
             var entries = edit.configuration().getList(id, Tag.TAG_STRING)
                 .copy();
@@ -562,7 +562,7 @@ public interface FilterControl extends Element {
                 entries.add(StringTag.valueOf(""));
             String sample = edit.value().equals("clear")
                 ? ""
-                : filter.sample(edit.filter(), edit.cursor(),
+                : filter.sample(resource, edit.filter(), edit.cursor(),
                     edit.registries());
             if (!edit.value().equals("clear") && sample.isEmpty())
                 return false;

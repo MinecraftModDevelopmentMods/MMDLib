@@ -95,6 +95,19 @@ public final class AutomationRoleTests {
             next.apply(new AddonSession.Edit(2, "fluid", 0, ""),
                 ItemStack.EMPTY, registries) && next.active(),
             "An edit within the same editor keeps the handle");
+        var provider = AddonCapabilities.configuration(row.stack(0));
+        require(
+            next.apply(new AddonSession.Edit(2, "samples", 0, "sample"),
+                new ItemStack(Items.WATER_BUCKET), registries)
+                && "minecraft:water".equals(provider.configuration(row.stack(0))
+                    .getList("samples", Tag.TAG_STRING).getString(0)),
+            "The fluid grid samples water from a bucket on an item filter");
+        require(
+            next.apply(new AddonSession.Edit(2, "samples", 0, "clear"),
+                ItemStack.EMPTY, registries)
+                && provider.configuration(row.stack(0))
+                    .getList("samples", Tag.TAG_STRING).getString(0).isEmpty(),
+            "The secondary resource grid also accepts clear");
         require(
             next.apply(new AddonSession.Edit(2, "locked", 0, ""),
                 ItemStack.EMPTY, registries) && !next.active()
