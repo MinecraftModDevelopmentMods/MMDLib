@@ -1313,8 +1313,11 @@ JEI also labels ghost item inputs **Not consumed**, using the storage declaratio
 For a recipe type shared by several XML machines, this automatic label applies only
 to groups that are ghost inputs on every machine using that type.
 Ghost samples and reusable items/fluids appear faded in a separate group before
-the consumed ingredients: `[ghosts] : [inputs] → [outputs]`. The colon is omitted
-when there are no consumed ingredients. Samples are display-only in JEI, while
+the consumed ingredients in the default layout: `[ghosts] : [inputs] → [outputs]`.
+The colon is omitted when there are no consumed ingredients. Custom XML grids retain
+their own slot positions and sprites, with the same fading, fluid scale and tooltips.
+When a fluid tag contains both source and flowing variants, the grid shows the sources.
+Samples are display-only in JEI, while
 real reusable resources are catalysts and remain available in usage lookups.
 Fluid icons use a capacity rounded up to the next 1,000 mB: 250 mB fills one
 quarter of a bucket, 100 mB one tenth, and 1,250 mB uses a 2,000 mB scale. This

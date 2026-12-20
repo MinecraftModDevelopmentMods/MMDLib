@@ -6,8 +6,11 @@ import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.HolderSet;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluids;
 
 import zone.moddev.mc.lib.MMDLib;
 import zone.moddev.mc.lib.client.jei.GridRecipeCategory;
@@ -138,11 +141,21 @@ public final class GuiJeiSmoke {
      */
     private static void checkMachineCategory(IJeiRuntime runtime) {
         var bulk = new MachineRecipeView(
-            new MachineRecipe(java.util.Map.of("input",
-                java.util.List.of(new MachineIngredient.ItemPart(
-                    net.minecraft.world.item.crafting.Ingredient
-                        .of(Items.STONE),
-                    1024))),
+            new MachineRecipe(
+                java.util.Map
+                    .of("input",
+                        java.util.List.of(new MachineIngredient.ItemPart(
+                            net.minecraft.world.item.crafting.Ingredient
+                                .of(Items.STONE),
+                            1024)),
+                        "catalyst",
+                        java.util.List
+                            .of(new MachineIngredient.FluidPart(
+                                HolderSet.direct(
+                                    Fluids.FLOWING_WATER
+                                        .builtInRegistryHolder(),
+                                    Fluids.WATER.builtInRegistryHolder()),
+                                250, false))),
                 java.util.Map.of(), 20),
             RecipeGrid.DEFAULT);
         var first = bulk.itemCells().getFirst();
@@ -182,6 +195,27 @@ public final class GuiJeiSmoke {
                 runtime.getJeiHelpers().getFocusFactory().getEmptyFocusGroup())
             .orElseThrow();
         layout.setPosition(0, 0);
+        var cell = bulk.fluidCells().getFirst();
+        var catalyst = layout.getSlotUnderMouse(cell.x() + 8, cell.y() + 8)
+            .orElseThrow().slot();
+        if (catalyst
+            .getRole() != mezz.jei.api.recipe.RecipeIngredientRole.CATALYST
+            || catalyst.getAllIngredients().count() != 1
+            || catalyst
+                .getDisplayedIngredient(
+                    mezz.jei.api.neoforge.NeoForgeTypes.FLUID_STACK)
+                .orElseThrow().getFluid() != Fluids.WATER)
+            throw new AssertionError(
+                "Grid catalyst should show only source water");
+        var lines = catalyst.getTooltip().stream().map(Component::getString)
+            .toList();
+        if (!lines.contains(
+            Component.translatable("jei.mmdlib.machine.required_fluid", "250")
+                .getString())
+            || !lines.contains(Component
+                .translatable("jei.mmdlib.machine.not_consumed").getString()))
+            throw new AssertionError(
+                "Grid catalyst tooltip lost its requirement: " + lines);
         var slot = layout.getSlotUnderMouse(first.x() + 8, first.y() + 8)
             .orElseThrow().slot();
         if (slot.getDisplayedItemStack().orElseThrow().getCount() != 1024)

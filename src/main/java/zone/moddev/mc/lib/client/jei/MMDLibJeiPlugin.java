@@ -65,6 +65,8 @@ public final class MMDLibJeiPlugin implements IModPlugin {
 
     @Override
     public void registerCategories(IRecipeCategoryRegistration registration) {
+        MachineJei.slots = new JeiRecipeSlots(
+            registration.getJeiHelpers().getIngredientManager());
         registration.addRecipeCategories(
             new CrushingCategory(registration.getJeiHelpers().getGuiHelper()));
         var level = Minecraft.getInstance().level;
@@ -75,8 +77,8 @@ public final class MMDLibJeiPlugin implements IModPlugin {
                     .shown(type.recipes(level.getRecipeManager()));
             var grid = RecipeGrid.find(type.id());
             if (grid.isEmpty()) {
-                registration.addRecipeCategories(MachineRecipeCategory
-                    .create(type, recipes, registration.getJeiHelpers()));
+                registration.addRecipeCategories(
+                    MachineRecipeCategory.create(type, recipes));
                 continue;
             }
             var ghosts = MachineDefinition.ghostInputsFor(

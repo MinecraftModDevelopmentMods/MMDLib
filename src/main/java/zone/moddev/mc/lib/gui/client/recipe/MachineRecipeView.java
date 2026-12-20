@@ -93,14 +93,8 @@ public final class MachineRecipeView implements RecipePresentation {
                                 .map(stack -> stack.copyWithCount(item.count()))
                                 .toList(),
                             notes));
-                    case MachineIngredient.FluidPart fluid ->
-                        fluids
-                            .add(new FluidCell(x, y, role,
-                                fluid.fluids().stream()
-                                    .map(holder -> new FluidStack(holder,
-                                        fluid.millibuckets()))
-                                    .toList(),
-                                notes));
+                    case MachineIngredient.FluidPart fluid -> fluids.add(
+                        new FluidCell(x, y, role, fluidInputs(fluid), notes));
                     case MachineIngredient.EnergyPart ignored ->
                         throw new IllegalStateException(
                             "Unexpected energy cell");
@@ -168,6 +162,18 @@ public final class MachineRecipeView implements RecipePresentation {
                 Math.clamp(grid.outputX(), timeX + duration + gap, lastEnergyX),
                 false);
         }
+    }
+
+    /**
+     * Prefer sources for mixed tags, retaining explicit flowing-only inputs.
+     */
+    public static List<FluidStack> fluidInputs(
+        MachineIngredient.FluidPart part) {
+        var sources = part.fluids().stream().filter(holder -> holder.value()
+            .isSource(holder.value().defaultFluidState())).toList();
+        return (sources.isEmpty() ? part.fluids().stream() : sources.stream())
+            .map(holder -> new FluidStack(holder, part.millibuckets()))
+            .toList();
     }
 
     public List<ItemCell> itemCells() {

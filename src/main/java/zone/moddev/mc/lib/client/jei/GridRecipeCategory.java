@@ -6,7 +6,6 @@ import java.util.function.Function;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
-import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
@@ -51,22 +50,19 @@ public final class GridRecipeCategory<T> extends AbstractRecipeCategory<T> {
         if (!recipe.available())
             return;
         for (var cell : recipe.itemCells()) {
-            var slot = builder
-                .addSlot(RecipeIngredientRole.valueOf(cell.role().name()),
-                    cell.x(), cell.y())
-                .addItemStacks(cell.stacks()).addRichTooltipCallback(
-                    (view, tooltip) -> cell.notes().forEach(tooltip::add));
-            JeiRecipeCounts.fit(slot, cell.stacks());
+            var role = RecipeIngredientRole.valueOf(cell.role().name());
+            var slot = builder.addSlot(role, cell.x(), cell.y());
+            MachineJei.slots.items(slot, role, cell.stacks());
+            slot.addRichTooltipCallback(
+                (view, tooltip) -> cell.notes().forEach(tooltip::add));
         }
-        for (var cell : recipe.fluidCells())
-            builder
-                .addSlot(RecipeIngredientRole.valueOf(cell.role().name()),
-                    cell.x(), cell.y())
-                .setFluidRenderer(cell.stacks().getFirst().getAmount(), false,
-                    16, 16)
-                .addIngredients(NeoForgeTypes.FLUID_STACK, cell.stacks())
-                .addRichTooltipCallback(
-                    (slot, tooltip) -> cell.notes().forEach(tooltip::add));
+        for (var cell : recipe.fluidCells()) {
+            var role = RecipeIngredientRole.valueOf(cell.role().name());
+            var slot = builder.addSlot(role, cell.x(), cell.y());
+            MachineJei.slots.fluids(slot, role, cell.stacks());
+            slot.addRichTooltipCallback(
+                (view, tooltip) -> cell.notes().forEach(tooltip::add));
+        }
     }
 
     @Override

@@ -49,6 +49,10 @@ import zone.moddev.mc.lib.machine.recipe.MachineRecipeEntry;
 /** Loaded exclusively by the optional JEI plugin. */
 final class MachineJei {
     private static IJeiRuntime runtime;
+    // Grids supplied by other plugins also need renderers during recipe
+    // indexing,
+    // before JEI publishes its runtime. Resolve these at layout time.
+    static JeiRecipeSlots slots;
     private static final Set<String> UNKNOWN = new HashSet<>();
 
     private static Rect2i rect(Rect r) {
@@ -74,6 +78,7 @@ final class MachineJei {
 
     static void unavailable() {
         runtime = null;
+        slots = null;
         MachineScreen.drawerBottomInset = () -> 4;
         MachineScreen.recipes = (s, e) -> false;
         MachineScreen.recipeTooltip = (s, e) -> false;
