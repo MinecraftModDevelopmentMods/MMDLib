@@ -8,6 +8,10 @@ import org.junit.jupiter.api.Test;
 
 import zone.moddev.mc.lib.api.automation.FilterControl;
 import zone.moddev.mc.lib.api.automation.ResourceType;
+import zone.moddev.mc.lib.gui.layout.ElementFragmentLayout;
+import zone.moddev.mc.lib.gui.model.Common;
+import zone.moddev.mc.lib.gui.model.Text;
+import zone.moddev.mc.lib.gui.model.elements.LabelElement;
 
 class HeldEditorTest {
     private static BasicFilterMenu.Layout layout(int count) {
@@ -18,6 +22,26 @@ class HeldEditorTest {
                     new FilterControl.Samples("samples", count,
                         ResourceType.ITEMS),
                     new FilterControl.DyePalette("colour"))));
+    }
+
+    @Test
+    void translatedLabelWrappingLeavesTheLastPaletteRowReachable() {
+        var label = new LabelElement(Common.empty(),
+            new Text("example.label", java.util.Optional.empty()));
+        var palette = new FilterControl.DyePalette("colour");
+        var controls = new FilterControl.Box("row", true,
+            java.util.List.of(label, palette));
+        var menu = BasicFilterMenu.Layout
+            .create(ResourceLocation.parse("example:translated"), controls);
+        var measured = ElementFragmentLayout.of(controls, BasicFilterMenu.WIDTH,
+            text -> 90);
+        assertEquals(36, menu.panel().height());
+        assertEquals(47, measured.height());
+        var bottom = BasicFilterMenu.Viewport.fit(measured.height(), 169,
+            Integer.MAX_VALUE);
+        assertEquals(11, bottom.scroll());
+        assertEquals(bottom.height(),
+            measured.bounds().get(palette).bottom() - bottom.scroll());
     }
 
     @Test

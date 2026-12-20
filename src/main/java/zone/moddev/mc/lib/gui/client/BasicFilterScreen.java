@@ -22,6 +22,7 @@ final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
     private static final ResourceLocation CHEST = ResourceLocation
         .withDefaultNamespace("textures/gui/container/generic_54.png");
     private final ElementFragment fragment;
+    private int contentHeight;
     private BasicFilterMenu.Viewport viewport;
     private Rect area;
 
@@ -63,7 +64,10 @@ final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
 
     @Override
     protected void init() {
-        viewport = BasicFilterMenu.Viewport.fit(menu.contentHeight, height,
+        // Translated labels can wrap a row that fit in the font-free menu
+        // layout.
+        contentHeight = fragment.height();
+        viewport = BasicFilterMenu.Viewport.fit(contentHeight, height,
             viewport == null ? 0 : viewport.scroll());
         imageHeight = viewport.imageHeight();
         inventoryLabelY = 31 + viewport.height();
@@ -86,7 +90,7 @@ final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
         if (!fragment.scroll(x, y, vertical) && viewport.maxScroll() > 0) {
             int amount = (int) Math.copySign(
                 Math.max(1, Math.round(Math.abs(vertical) * 18)), vertical);
-            viewport = BasicFilterMenu.Viewport.fit(menu.contentHeight, height,
+            viewport = BasicFilterMenu.Viewport.fit(contentHeight, height,
                 viewport.scroll() - amount);
             placeControls();
         }
@@ -106,8 +110,8 @@ final class BasicFilterScreen extends AbstractContainerScreen<BasicFilterMenu> {
             new Rect(leftPos + 7, topPos + 5, 18, 18));
         fragment.render(g, mouseX, mouseY);
         if (viewport.maxScroll() > 0) {
-            int thumb = Math.min(area.height(), Math.max(5,
-                area.height() * area.height() / menu.contentHeight));
+            int thumb = Math.min(area.height(),
+                Math.max(5, area.height() * area.height() / contentHeight));
             int top = area.y() + viewport.scroll() * (area.height() - thumb)
                 / viewport.maxScroll();
             g.fill(area.right() + 1, area.y(), area.right() + 3, area.bottom(),
