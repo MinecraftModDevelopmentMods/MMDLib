@@ -103,6 +103,37 @@ class AutomationGroupMigrationTest {
     }
 
     @Test
+    void retiredIdCanBecomeAMigrationTargetWithoutReactivatingOverflow() {
+        var root = new CompoundTag();
+        var automation = new CompoundTag();
+        var groups = new CompoundTag();
+        var transfers = new CompoundTag();
+        root.put("automation", automation);
+        automation.put("groups", groups);
+        automation.put("transfers", transfers);
+        groups.put("old", fullGroup());
+        groups.put("full", fullGroup());
+        var replacement = fullGroup();
+        replacement.getCompound("sides").putString("front", "output");
+        groups.put("replacement", replacement);
+        transfers.put("old/0", escrow());
+        var first = AutomationGroupMigration.merge(root, "full", "old");
+        var second = AutomationGroupMigration.merge(first, "old", "replacement")
+            .getCompound("automation");
+        var moved = second.getCompound("groups");
+        assertEquals(replacement, moved.getCompound("old"));
+        assertEquals(false, moved.contains("replacement"));
+        var retired = moved.getAllKeys().stream()
+            .filter(id -> !id.equals("full") && !id.equals("old")).findFirst()
+            .orElseThrow();
+        assertEquals(first.getCompound("automation").getCompound("groups")
+            .getCompound("old"), moved.getCompound(retired));
+        var pending = second.getCompound("transfers");
+        assertEquals(java.util.Set.of(retired + "/0"), pending.getAllKeys());
+        assertEquals(escrow(), pending.getCompound(retired + "/0"));
+    }
+
+    @Test
     void renamePreservesMislabeledFluidAndOpaqueCustomCargo() {
         var root = new CompoundTag();
         var automation = new CompoundTag();

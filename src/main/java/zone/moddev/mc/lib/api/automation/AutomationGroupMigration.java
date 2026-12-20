@@ -29,22 +29,49 @@ public final class AutomationGroupMigration {
             }
             var transfers = result.getCompound("automation")
                 .getCompound("transfers");
+            isolateRecovery(groups, transfers, target);
             discardIdle(transfers, target);
             discardIdle(transfers, source);
             if (!groups.contains(target)) {
-                for (int j = 0; j < AutomationInventory.COLUMNS; j++)
-                    if (transfers.contains(target + "/" + j))
-                        throw new IllegalArgumentException(
-                            "Destination has orphan transfers");
-                groups.put(target, groups.getCompound(source));
-                groups.remove(source);
-                for (int i = 0; i < AutomationInventory.COLUMNS; i++)
-                    moveTransfer(transfers, source + "/" + i, target + "/" + i);
+                if (hasTransfers(transfers, target))
+                    throw new IllegalArgumentException(
+                        "Destination has orphan transfers");
+                rename(groups, transfers, source, target);
             } else {
                 mergeGroup(groups, transfers, source, target);
             }
         }
         return result;
+    }
+
+    // A retired ID may become a live group or a migration destination again.
+    // '@' is outside ResourceGroup's ID alphabet. Keep the overflow and its
+    // escrow together for dropAll, even across repeated reuse of the same ID.
+    static void isolateRecovery(CompoundTag groups, CompoundTag transfers,
+        String id) {
+        if (!groups.getCompound(id).getBoolean(RECOVERY_ONLY))
+            return;
+        int next = 0;
+        String retired;
+        do {
+            retired = "@recovery_" + next++;
+        } while (groups.contains(retired) || hasTransfers(transfers, retired));
+        rename(groups, transfers, id, retired);
+    }
+
+    private static boolean hasTransfers(CompoundTag transfers, String id) {
+        for (int i = 0; i < AutomationInventory.COLUMNS; i++)
+            if (transfers.contains(id + "/" + i))
+                return true;
+        return false;
+    }
+
+    private static void rename(CompoundTag groups, CompoundTag transfers,
+        String source, String target) {
+        groups.put(target, groups.getCompound(source));
+        groups.remove(source);
+        for (int i = 0; i < AutomationInventory.COLUMNS; i++)
+            moveTransfer(transfers, source + "/" + i, target + "/" + i);
     }
 
     // A transfer record outlives the module. Only actual escrow needs a column.

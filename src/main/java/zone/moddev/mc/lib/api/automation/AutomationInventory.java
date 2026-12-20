@@ -602,11 +602,14 @@ public final class AutomationInventory {
         try {
             recovery.clear();
             transfers = data.getCompound("transfers").copy();
+            unknown = data.getCompound("groups").copy();
+            for (var group : groups)
+                AutomationGroupMigration.isolateRecovery(unknown, transfers,
+                    group.id());
             reconcileTransferTypes();
             refund = Math.max(0, data.getLong("refund"));
             for (int i = 0; i < slots.getSlots(); i++)
                 slots.setStackInSlot(i, ItemStack.EMPTY);
-            unknown = data.getCompound("groups").copy();
             for (int i = 0; i < groups.size(); i++) {
                 var group = groups.get(i);
                 if (!unknown.contains(group.id(), Tag.TAG_COMPOUND))
