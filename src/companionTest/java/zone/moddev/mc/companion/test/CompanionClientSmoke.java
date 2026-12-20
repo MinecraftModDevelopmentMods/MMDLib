@@ -28,6 +28,7 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import zone.moddev.mc.companion.CompanionMod;
 import zone.moddev.mc.companion.ProcessorEntity;
 import zone.moddev.mc.lib.MMDLib;
+import zone.moddev.mc.lib.client.MachineLoopSound;
 import zone.moddev.mc.lib.gui.client.MachineScreen;
 import zone.moddev.mc.lib.gui.model.containers.PlayerInventoryElement;
 import zone.moddev.mc.lib.gui.runtime.ScreenRuntime;
@@ -40,6 +41,25 @@ import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
 @EventBusSubscriber(modid = CompanionMod.ID, value = Dist.CLIENT)
 public final class CompanionClientSmoke {
     private static final BlockPos POS = new BlockPos(0, 100, 0);
+
+    private static void verifyLoopUpdates(
+        net.minecraft.world.level.block.entity.BlockEntity machine) {
+        var event = net.minecraft.sounds.SoundEvents.FURNACE_FIRE_CRACKLE;
+        var sample = new MachineLoopSound.Sample(
+            Minecraft.getInstance().gameRenderer.getMainCamera().getPosition(),
+            .01f, 1);
+        var loop = MachineLoopSound.play(machine, event, 16, owner -> sample,
+            null);
+        if (loop == null || MachineLoopSound.play(machine, event, 0,
+            owner -> sample, loop) != null || !loop.isStopped())
+            throw new AssertionError(
+                "Zero range stops a previously audible machine");
+        loop = MachineLoopSound.play(machine, event, 16, owner -> sample, null);
+        if (loop == null || MachineLoopSound.play(machine, event, 16,
+            owner -> null, loop) != null || !loop.isStopped())
+            throw new AssertionError(
+                "The replacement sampler controls an existing loop");
+    }
 
     /**
      * Time the whole smoke may take once the title screen is up. Launch time is
@@ -164,6 +184,8 @@ public final class CompanionClientSmoke {
                 if (!menuRequested && entity != null && entity
                     .getType() == CompanionMod.MACHINES.get(stage).type.get()) {
                     menuRequested = true;
+                    if (stage == 0)
+                        verifyLoopUpdates(entity);
                     mc.getSingleplayerServer().execute(() -> {
                         try {
                             var player = mc.getSingleplayerServer()

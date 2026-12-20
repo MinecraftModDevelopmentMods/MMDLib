@@ -21,8 +21,8 @@ public final class MachineLoopSound<T extends BlockEntity>
     public record Sample(Vec3 position, float volume, float pitch) {
     }
     private final WeakReference<T> owner;
-    private final Function<T, Sample> sampler;
-    private final double range;
+    private Function<T, Sample> sampler;
+    private double range;
     private MachineLoopSound(T machine, SoundEvent event, double range,
         Function<T, Sample> sampler) {
         super(event, SoundSource.BLOCKS, SoundInstance.createUnseededRandom());
@@ -39,8 +39,12 @@ public final class MachineLoopSound<T extends BlockEntity>
         if (current != null && !current.isStopped()) {
             if (current.owner.get() == machine
                 && current.getLocation().equals(event.getLocation())
-                && manager.isActive(current))
-                return current;
+                && manager.isActive(current)) {
+                current.range = range;
+                current.sampler = sampler;
+                current.tick();
+                return current.isStopped() ? null : current;
+            }
             current.close();
         }
         var sound = new MachineLoopSound<>(machine, event, range, sampler);
