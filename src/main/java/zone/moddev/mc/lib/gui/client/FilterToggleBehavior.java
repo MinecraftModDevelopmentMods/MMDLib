@@ -23,7 +23,7 @@ final class FilterToggleBehavior implements ElementBehavior {
         if (button < 0 || button > 1)
             return Click.PASS;
         FilterEdits.submit(access, element, 0, "");
-        return Click.CONSUME;
+        return Click.CAPTURE;
     }
 
     public boolean keyPressed(int key, int scan, int modifiers) {

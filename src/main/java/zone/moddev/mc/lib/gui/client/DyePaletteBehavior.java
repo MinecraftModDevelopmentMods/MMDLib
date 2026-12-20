@@ -22,7 +22,7 @@ record DyePaletteBehavior(FilterControl.DyePalette element,
         if (button != 0 || dye == null)
             return Click.PASS;
         FilterEdits.submit(access, element, dye.getId(), "");
-        return Click.CONSUME;
+        return Click.CAPTURE;
     }
 
     public List<Component> tooltip(int x, int y) {

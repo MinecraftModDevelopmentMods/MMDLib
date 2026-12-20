@@ -31,7 +31,7 @@ final class FilterSamplesBehavior implements ElementBehavior {
             return Click.PASS;
         FilterEdits.submit(access, element, index,
             button == 1 ? "clear" : "sample");
-        return Click.CONSUME;
+        return Click.CAPTURE;
     }
 
     public List<Component> tooltip(int x, int y) {
