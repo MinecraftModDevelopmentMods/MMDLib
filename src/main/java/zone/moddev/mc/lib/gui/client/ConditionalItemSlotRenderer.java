@@ -23,8 +23,9 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 
-import zone.moddev.mc.lib.gui.client.ElementRenderers;
+import zone.moddev.mc.lib.gui.layout.Rect;
 import zone.moddev.mc.lib.gui.model.elements.ConditionalItemSlot;
+import zone.moddev.mc.lib.gui.model.elements.SlotElement;
 
 /**
  * Draws the original item models as grayscale slot hints, including
@@ -62,6 +63,11 @@ public final class ConditionalItemSlotRenderer {
         });
     }
 
+    static Rect hintBounds(SlotElement slot, Rect frame) {
+        var position = slot.itemPosition(frame);
+        return slot.nativeBounds(new Rect(position[0], position[1], 16, 16));
+    }
+
     private static void drawHint(ConditionalItemSlot slot,
         ElementRenderers.Context context) {
         var access = context.access();
@@ -81,13 +87,14 @@ public final class ConditionalItemSlotRenderer {
             return;
         var renderer = client.getItemRenderer();
         var model = renderer.getModel(stack, client.level, client.player, 0);
-        int[] position = slot.itemPosition(context.bounds());
+        var bounds = hintBounds(slot, context.bounds());
         var poses = graphics.pose();
         graphics.flush();
         poses.pushPose();
         try {
-            poses.translate(position[0] + 8, position[1] + 8, 150);
-            poses.scale(16, -16, 16);
+            poses.translate(bounds.x() + bounds.width() * .5f,
+                bounds.y() + bounds.height() * .5f, 150);
+            poses.scale(bounds.width(), -bounds.height(), 16);
             if (!model.usesBlockLight())
                 Lighting.setupForFlatItems();
             float opacity = slot.appearance().ghostAlpha()
