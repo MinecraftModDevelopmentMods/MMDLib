@@ -1,5 +1,6 @@
 package zone.moddev.mc.lib.gui.runtime;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
 import zone.moddev.mc.lib.api.automation.AddonCapabilities;
@@ -34,26 +35,35 @@ public record AddonRow(AutomationInventory inventory, int group) {
     }
     /** Open on the server and send the menu's unique handle to the client. */
     public java.util.Optional<Editor> open(int local, int handle) {
-        return button(local) == null
+        var stack = stack(local);
+        var provider = AddonCapabilities.configuration(stack);
+        return provider == null || provider.button(stack) == null
             ? java.util.Optional.empty()
-            : java.util.Optional.of(new Editor(local, handle));
+            : java.util.Optional
+                .of(new Editor(local, handle, provider.editorType(stack)));
     }
     public final class Editor {
         private final int local, column, handle;
+        private final ResourceLocation editorType;
         private final long generation;
         private long revision;
         private boolean closed;
-        private Editor(int local, int handle) {
+        private Editor(int local, int handle, ResourceLocation editorType) {
             this.local = local;
             this.handle = handle;
+            this.editorType = editorType;
             column = local % AutomationInventory.COLUMNS;
             generation = inventory.generation(group, column);
             revision = inventory.revision(group, column);
         }
         public boolean active() {
-            return !closed && generation == inventory.generation(group, column)
-                && revision == inventory.revision(group, column)
-                && visible(local);
+            if (closed || generation != inventory.generation(group, column)
+                || revision != inventory.revision(group, column))
+                return false;
+            var stack = stack(local);
+            var provider = AddonCapabilities.configuration(stack);
+            return provider != null
+                && editorType.equals(provider.editorType(stack));
         }
         public void close() {
             closed = true;
@@ -70,6 +80,9 @@ public record AddonRow(AutomationInventory inventory, int group) {
                 edit.control(), edit.entry(), edit.value(), cursor, registries))
                 return false;
             revision = inventory.revision(group, column);
+            // The edit itself is valid even if it replaced or hid this editor.
+            if (!active())
+                close();
             return true;
         }
     }

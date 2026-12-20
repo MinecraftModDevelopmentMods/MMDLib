@@ -30,6 +30,8 @@ import zone.moddev.mc.lib.api.automation.ResourceType;
 import zone.moddev.mc.lib.api.capabilities.ItemDistribution;
 import zone.moddev.mc.lib.api.capabilities.ItemStorage;
 import zone.moddev.mc.lib.common.item.BasicFilterMenu;
+import zone.moddev.mc.lib.gui.runtime.AddonRow;
+import zone.moddev.mc.lib.gui.runtime.AddonSession;
 import zone.moddev.mc.lib.gui.runtime.AutomationNetwork;
 import zone.moddev.mc.lib.gui.runtime.MachineMenu;
 import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
@@ -71,6 +73,34 @@ public final class AutomationRoleTests {
     private static void require(boolean condition, String message) {
         if (!condition)
             throw new AssertionError(message);
+    }
+
+    @GameTest(template = "empty")
+    public static void installedEditorExpiresWhenReplacedOrHidden(
+        GameTestHelper h) {
+        var inventory = place(h).automation;
+        var row = new AddonRow(inventory, inventory.index("tank_0"));
+        inventory.slots().setStackInSlot(row.slot(0),
+            new ItemStack(Items.BRICK));
+        var registries = h.getLevel().registryAccess();
+        var first = row.open(0, 1).orElseThrow();
+        var switchEditor = new AddonSession.Edit(1, "alternate", 0, "");
+        require(
+            first.apply(switchEditor, ItemStack.EMPTY, registries)
+                && !first.active()
+                && !first.apply(switchEditor, ItemStack.EMPTY, registries),
+            "An accepted editor switch rejects queued edits using the old handle");
+        var next = row.open(0, 2).orElseThrow();
+        require(
+            next.apply(new AddonSession.Edit(2, "fluid", 0, ""),
+                ItemStack.EMPTY, registries) && next.active(),
+            "An edit within the same editor keeps the handle");
+        require(
+            next.apply(new AddonSession.Edit(2, "locked", 0, ""),
+                ItemStack.EMPTY, registries) && !next.active()
+                && row.open(0, 3).isEmpty(),
+            "An edit hiding configuration succeeds and closes the editor");
+        h.succeed();
     }
 
     @GameTest(template = "empty")

@@ -98,7 +98,10 @@ public final class TestAutomationCapabilities {
                     && fluid.is(Fluids.LAVA));
             }
             public ResourceLocation editorType(ItemStack stack) {
-                return ResourceLocation.parse("mmdlib_companion:multi");
+                return ResourceLocation
+                    .parse(configuration(stack).getBoolean("alternate")
+                        ? "mmdlib_companion:alternate"
+                        : "mmdlib_companion:multi");
             }
             public boolean hasConfiguration(ItemStack stack) {
                 return !configuration(stack).getBoolean("locked");
@@ -113,7 +116,8 @@ public final class TestAutomationCapabilities {
                     java.util.List.of(
                         new FilterControl.Toggle("fluid", icon, label),
                         new FilterControl.Toggle("locked", icon, label),
-                        new FilterControl.Samples("samples", 1, type)));
+                        new FilterControl.Samples("samples", 1, type),
+                        new FilterControl.Toggle("alternate", icon, label)));
             }
         };
         event.registerItem(AddonCapabilities.ADDON, (stack, context) -> multi,
