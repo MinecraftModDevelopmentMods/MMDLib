@@ -486,6 +486,21 @@ public class DefinedMachineEntity extends BaseMachine
     }
 
     @Override
+    public void setChanged() {
+        if (level == null || definition.behavior().extensions().isEmpty()) {
+            super.setChanged();
+            return;
+        }
+        // Keep vanilla persistence and notify only reachable comparators,
+        // including when inventory changes mark the controller dirty.
+        level.blockEntityChanged(worldPosition);
+        var state = getBlockState();
+        if (!state.isAir())
+            MachineNeighbours.updateComparators(level, worldPosition,
+                state.getBlock());
+    }
+
+    @Override
     public boolean screenInteractionAnchor(BlockPos anchor) {
         if (super.screenInteractionAnchor(anchor))
             return true;

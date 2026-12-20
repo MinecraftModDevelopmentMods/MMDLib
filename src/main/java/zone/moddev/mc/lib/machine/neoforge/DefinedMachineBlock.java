@@ -276,7 +276,7 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
                 .getValue(facingProperty()))
             MachineExtensions.reorient(level, pos, state, replacement);
         if (comparator && !state.is(replacement.getBlock()))
-            level.updateNeighbourForOutputSignal(pos, this);
+            MachineNeighbours.updateComparators(level, pos, this);
         if (!level.restoringBlockSnapshots)
             DropsContents.onRemove(state, level, pos, replacement);
         super.onRemove(state, level, pos, replacement, moved);

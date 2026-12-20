@@ -449,6 +449,21 @@ public final class ConditionalExtensionTests {
                 level.isEmptyBlock(edge) && level.isEmptyBlock(edge.above())
                     && !level.hasChunkAt(edge.east()),
                 "Arm retracts without loading the next chunk");
+            // The mast is directly adjacent. Marking its cap installed used
+            // to send a comparator lookup through the solid shaft.
+            machine.energy.setStored(300);
+            reconcile(h, machine);
+            h.assertTrue(
+                machine.hasExtension("cap") && level.getBlockState(pos.east())
+                    .isRedstoneConductor(level, pos.east())
+                    && !level.hasChunkAt(pos.east(2)),
+                "Recording the mast checks only loaded comparator targets");
+            machine.energy.setStored(0);
+            reconcile(h, machine);
+            h.assertTrue(
+                level.isEmptyBlock(pos.east())
+                    && !level.hasChunkAt(pos.east(2)),
+                "Storage changes and mast retraction keep the neighbouring chunk unloaded");
         } finally {
             level.removeBlock(pos, false);
         }

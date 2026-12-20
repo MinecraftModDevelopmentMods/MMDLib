@@ -25,10 +25,26 @@ final class MachineNeighbours {
         return sides;
     }
 
+    // Comparator updates can reach two blocks through a conducting extension.
+    static boolean comparatorEdge(Level level, BlockPos pos) {
+        int x = pos.getX() & 15;
+        int z = pos.getZ() & 15;
+        return x < 2 && !level.hasChunkAt(pos.west(2))
+            || x >= 14 && !level.hasChunkAt(pos.east(2))
+            || z < 2 && !level.hasChunkAt(pos.north(2))
+            || z >= 14 && !level.hasChunkAt(pos.south(2));
+    }
+
+    private static boolean needsStaging(Level level, BlockPos pos,
+        BlockState next) {
+        return loaded(level, pos).size() != 6
+            || next.hasAnalogOutputSignal() && comparatorEdge(level, pos);
+    }
+
     static boolean set(Level level, BlockPos pos, BlockState next) {
         if (!level.hasChunkAt(pos))
             return false;
-        if (loaded(level, pos).size() == 6)
+        if (!needsStaging(level, pos, next))
             return level.setBlock(pos, next, Block.UPDATE_ALL);
         var old = level.getBlockState(pos);
         if (!level.setBlock(pos, next, STAGED))
@@ -55,7 +71,7 @@ final class MachineNeighbours {
      */
     static void publish(Level level, BlockPos pos, BlockState old,
         BlockState next, int flags) {
-        boolean edge = loaded(level, pos).size() != 6;
+        boolean edge = needsStaging(level, pos, next);
         level.markAndNotifyBlock(pos, level.getChunkAt(pos), old, next,
             edge ? STAGED : flags, Block.UPDATE_LIMIT);
         if (edge)
@@ -77,7 +93,13 @@ final class MachineNeighbours {
         next.updateIndirectNeighbourShapes(level, pos, Block.UPDATE_NEIGHBORS);
     }
 
-    // NeoForge checks the first cell but can also look through a conductor.
+    static void updateComparators(Level level, BlockPos pos, Block source) {
+        if (comparatorEdge(level, pos))
+            updateComparators(level, pos, source, loaded(level, pos));
+        else
+            level.updateNeighbourForOutputSignal(pos, source);
+    }
+
     private static void updateComparators(Level level, BlockPos pos,
         Block source, EnumSet<Direction> sides) {
         for (var side : sides) {
