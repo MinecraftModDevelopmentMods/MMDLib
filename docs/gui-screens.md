@@ -2926,6 +2926,9 @@ DrawerFactories.GLOBAL.register(RECIPE_DRAWER_TYPE, (screen, definition) ->
 The catalog returns a stable list until recipes change and implements `select`
 by submitting a server-validated element action. `initialGroup()` can select the
 machine's current source. Opening and paging are client presentation only.
+For tall recipes the drawer grows to the available screen height. If a recipe
+still extends below the viewport, the mouse wheel scrolls through it before
+changing pages. The page arrows always switch recipes directly.
 An element behavior opens it through
 `access.service(DrawerOpener.class).map(opener -> opener.open(drawerId))`.
 

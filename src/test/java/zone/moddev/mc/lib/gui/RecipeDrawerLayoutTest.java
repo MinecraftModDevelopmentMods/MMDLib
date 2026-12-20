@@ -62,6 +62,27 @@ class RecipeDrawerLayoutTest {
     }
 
     @Test
+    void tallRecipesExpandThenScrollToTheLastPixel() {
+        var panel = new Rect(300, 30, 220, 176);
+        var tab = new Rect(278, 54, 22, 24);
+        var expanded = RecipeDrawerLayout.body(Edge.LEFT, tab, panel, 900, 400,
+            155, 133);
+        assertEquals(133, RecipeDrawerLayout.content(expanded).height());
+        assertEquals(0, RecipeDrawerLayout.scrollLimit(expanded, 133));
+
+        var shortBody = RecipeDrawerLayout.body(Edge.LEFT, tab, panel, 900, 180,
+            155, 133);
+        var viewport = RecipeDrawerLayout.content(shortBody);
+        assertEquals(1, RecipeDrawerLayout.pageSize(shortBody, 133));
+        int limit = RecipeDrawerLayout.scrollLimit(shortBody, 133);
+        assertTrue(limit > 0);
+        assertEquals(0, RecipeDrawerLayout.scrollLimit(shortBody, 24));
+        var last = RecipeDrawerLayout.row(shortBody, 133, 0, limit);
+        assertEquals(viewport.bottom(), last.bottom());
+        assertEquals(132, viewport.bottom() - 1 - last.y());
+    }
+
+    @Test
     void wideScreensUseTheSideMarginAndShortScreensPageCompleteRows() {
         var panel = new Rect(300, 30, 220, 190);
         var tab = new Rect(278, 54, 22, 24);
