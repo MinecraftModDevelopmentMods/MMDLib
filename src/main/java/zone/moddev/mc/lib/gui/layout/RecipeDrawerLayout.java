@@ -42,8 +42,38 @@ public final class RecipeDrawerLayout {
     }
 
     public static Rect row(Rect body, int rowHeight, int index, int scroll) {
+        return row(body, rowHeight, index, scroll, 0, 0);
+    }
+
+    public static Rect row(Rect body, int rowHeight, int index, int scroll,
+        int horizontal, int overflow) {
         var viewport = content(body);
-        return new Rect(viewport.x(), viewport.y() + index * rowHeight - scroll,
-            viewport.width(), rowHeight);
+        return new Rect(viewport.x() - horizontal,
+            viewport.y() + index * rowHeight - scroll,
+            viewport.width() + overflow, rowHeight);
+    }
+
+    public static Rect horizontalTrack(Rect body) {
+        return new Rect(body.x() + 22, content(body).bottom(),
+            Math.max(0, body.width() - 44), 5);
+    }
+
+    public static Rect horizontalThumb(Rect body, int offset, int overflow) {
+        var track = horizontalTrack(body);
+        int visible = content(body).width();
+        int width = Math.min(track.width(),
+            Math.max(5, (int) ((long) track.width() * visible
+                / Math.max(1, visible + overflow))));
+        int x = track.x() + (int) ((long) offset * (track.width() - width)
+            / Math.max(1, overflow));
+        return new Rect(x, track.y(), width, track.height());
+    }
+
+    public static int horizontalOffset(Rect body, double x, int overflow) {
+        var track = horizontalTrack(body);
+        int width = horizontalThumb(body, 0, overflow).width();
+        double fraction = (x - track.x() - width / 2.0)
+            / Math.max(1, track.width() - width);
+        return Math.clamp(Math.round(fraction * overflow), 0, overflow);
     }
 }

@@ -62,6 +62,29 @@ class RecipeDrawerLayoutTest {
     }
 
     @Test
+    void wideRecipesExposeOutputColumnsAndTheirTooltipCoordinates() {
+        var panel = new Rect(72, 30, 176, 176);
+        var tab = new Rect(248, 54, 22, 24);
+        var body = RecipeDrawerLayout.body(Edge.RIGHT, tab, panel, 320, 236,
+            260, 24);
+        var viewport = RecipeDrawerLayout.content(body);
+        int overflow = 260 - viewport.width();
+        assertTrue(overflow > 0);
+        var track = RecipeDrawerLayout.horizontalTrack(body);
+        assertEquals(0,
+            RecipeDrawerLayout.horizontalOffset(body, track.x(), overflow));
+        int end = RecipeDrawerLayout.horizontalOffset(body, track.right() - 1,
+            overflow);
+        assertEquals(overflow, end);
+        assertEquals(track.right(),
+            RecipeDrawerLayout.horizontalThumb(body, end, overflow).right());
+        var last = RecipeDrawerLayout.row(body, 24, 0, 0, end, overflow);
+        assertEquals(viewport.right(), last.right());
+        assertTrue(viewport.contains(last.x() + 255, last.y() + 16));
+        assertEquals(240, viewport.right() - 20 - last.x());
+    }
+
+    @Test
     void tallRecipesExpandThenScrollToTheLastPixel() {
         var panel = new Rect(300, 30, 220, 176);
         var tab = new Rect(278, 54, 22, 24);

@@ -2978,6 +2978,8 @@ recipe policy, catalog construction and action validation. Refresh cached catalo
 when synchronized recipes/tags change. Drawer choices are previews, never authority.
 The drawer keeps native GUI scale and uses the side margin when available. At narrow
 widths it opens inward over the machine, keeping recipe content clear of the tab rail.
+If a recipe is still wider than the drawer, hold Shift and scroll or click the
+horizontal bar above the page number to reach the remaining columns.
 Its body reserves space in JEI and blocks underlying slot/control hover. Foreground
 element popups retain input priority above the drawer and remain clipped to the viewport.
 Existing drawers can opt into the same behavior through

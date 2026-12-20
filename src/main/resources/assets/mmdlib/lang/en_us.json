@@ -190,6 +190,7 @@
   "screen.mmdlib.recipes.empty": "No recipes available",
   "screen.mmdlib.recipes.page": "%s / %s",
   "screen.mmdlib.recipes.group": "Change recipe group",
+  "screen.mmdlib.recipes.pan": "Click or Shift-scroll to move sideways",
   "screen.mmdlib.stats.tick": "t",
   "screen.mmdlib.stats.second": "s",
   "screen.mmdlib.stats.minute": "min",
