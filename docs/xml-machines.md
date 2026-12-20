@@ -2232,6 +2232,13 @@ another energy capability or save a second copy. A subclass backed by another
 storage must implement the buffer's transactional checkpoint, consumption,
 telemetry and serialization contracts consistently.
 
+Paid transfers call `holdTransferCost` and settle the returned charge once.
+The default implementation uses the store's `stored()`, `capacity()`, `reserve`
+and `refund` methods. During a hold, `balance()` includes the reserved FE so
+conditions see the committed balance. An adapter with its own reservation
+system can override `holdTransferCost` and `balance`. Return null on refusal.
+Settlement returns any unused FE the store could not take back.
+
 `energyMode(side)` adds live restrictions to ordinary side configuration; null
 means unsided access. Cached views query it on every transfer, so temporary
 unavailability can return `IoMode.DISABLED` without swapping storage or invalidating
