@@ -255,6 +255,26 @@ public final class AutomationTransfers {
         return payload;
     }
 
+    // Both migration and normal loading must recognize cargo before deciding
+    // whether a transfer record is just an idle cursor.
+    static String savedType(CompoundTag state) {
+        String type = state.getString("resource");
+        // Custom schemas can use the same field names as built-in cargo.
+        if (!type.isEmpty() && !type.equals(ResourceType.ITEMS.id().toString())
+            && !type.equals(ResourceType.FLUIDS.id().toString())
+            && !type.equals(ResourceType.ENERGY.id().toString()))
+            return type;
+        // Older built-in records can lack a type or retain the cursor's old
+        // type.
+        if (state.contains("fluid"))
+            return ResourceType.FLUIDS.id().toString();
+        if (state.contains("energy"))
+            return ResourceType.ENERGY.id().toString();
+        if (state.contains("item"))
+            return ResourceType.ITEMS.id().toString();
+        return type;
+    }
+
     /**
      * Preserve unknown transport state too, so removing a mod cannot destroy
      * its pending resources.

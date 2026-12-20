@@ -54,7 +54,7 @@ public final class AutomationGroupMigration {
             if (!transfers.contains(key, Tag.TAG_COMPOUND))
                 continue;
             var state = transfers.getCompound(key);
-            String type = state.getString("resource");
+            String type = AutomationTransfers.savedType(state);
             if (type.isEmpty()) {
                 // Older saves lack a type. Preserve any unfamiliar payload.
                 if (java.util.Set.of("cursor", "face", "batch", "cost", "input")

@@ -103,6 +103,36 @@ class AutomationGroupMigrationTest {
     }
 
     @Test
+    void renamePreservesMislabeledFluidAndOpaqueCustomCargo() {
+        var root = new CompoundTag();
+        var automation = new CompoundTag();
+        var groups = new CompoundTag();
+        var transfers = new CompoundTag();
+        root.put("automation", automation);
+        automation.put("groups", groups);
+        automation.put("transfers", transfers);
+        groups.put("old", fullGroup());
+        var water = new CompoundTag();
+        water.putString("id", "minecraft:water");
+        water.putInt("amount", 750);
+        var stale = new CompoundTag();
+        stale.putString("resource", "mmdlib:items");
+        stale.put("fluid", water);
+        transfers.put("old/0", stale);
+        var custom = stale.copy();
+        custom.putString("resource", "example:custom");
+        transfers.put("old/1", custom);
+
+        var moved = AutomationGroupMigration.merge(root, "new", "old")
+            .getCompound("automation").getCompound("transfers");
+        assertEquals(water, moved.getCompound("new/0").get("fluid"));
+        assertEquals("mmdlib:fluids",
+            AutomationTransfers.savedType(moved.getCompound("new/0")));
+        assertEquals(custom, moved.getCompound("new/1"));
+        assertEquals("example:custom", AutomationTransfers.savedType(custom));
+    }
+
+    @Test
     void renameMovesPendingTransfersOnce() {
         var root = new CompoundTag();
         var automation = new CompoundTag();
