@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -12,13 +13,16 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.item.context.DirectionalPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -224,6 +228,43 @@ public final class ConditionalExtensionTests {
                 && level.getBlockState(target) == state
                 && machine.energy.stored() == 100,
             "Permission checks must preserve the whole machine");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void stackFacingDeterminesRequiredPanel(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(2, 2, 2));
+        var id = ResourceLocation.parse("mmdlib_companion:test/oriented_still");
+        var stack = new ItemStack(MachineContent.item(id));
+        var item = (BlockItem) stack.getItem();
+        var context = new DirectionalPlaceContext(level, pos, Direction.SOUTH,
+            stack, Direction.UP);
+        var facing = BlockStateProperties.HORIZONTAL_FACING;
+        stack.set(DataComponents.BLOCK_STATE,
+            BlockItemStateProperties.EMPTY.with(facing, Direction.WEST));
+        h.assertTrue(
+            !item.place(context).consumesAction() && stack.getCount() == 1
+                && level.isEmptyBlock(pos),
+            "The item cannot request a forbidden facing");
+        stack.set(DataComponents.BLOCK_STATE,
+            BlockItemStateProperties.EMPTY.with(facing, Direction.EAST));
+        level.setBlockAndUpdate(pos.east(), Blocks.STONE.defaultBlockState());
+        h.assertTrue(
+            !item.place(context).consumesAction() && stack.getCount() == 1
+                && level.isEmptyBlock(pos) && level.isEmptyBlock(pos.north())
+                && level.getBlockState(pos.east()).is(Blocks.STONE),
+            "A blocked override must leave both footprints untouched");
+        level.removeBlock(pos.east(), false);
+        level.setBlockAndUpdate(pos.north(), Blocks.STONE.defaultBlockState());
+        h.assertTrue(
+            item.place(context).consumesAction() && stack.isEmpty()
+                && level
+                    .getBlockEntity(pos) instanceof DefinedMachineEntity machine
+                && machine.facing() == Direction.EAST
+                && machine.hasExtension("panel")
+                && level.getBlockState(pos.north()).is(Blocks.STONE),
+            "Only the final facing needs a clear panel position");
         h.succeed();
     }
 

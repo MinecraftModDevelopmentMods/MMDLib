@@ -4,6 +4,7 @@ import java.util.function.Supplier;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
@@ -136,6 +137,15 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
             selected = proposed;
         }
         var state = defaultBlockState().setValue(facingProperty(), selected);
+        // BlockItem reapplies these properties after placing the controller.
+        // Check the final orientation before touching any footprint cells.
+        var properties = context.getItemInHand()
+            .get(DataComponents.BLOCK_STATE);
+        if (properties != null) {
+            state = properties.apply(state);
+            if (!facing.directions().contains(state.getValue(facingProperty())))
+                return null;
+        }
         return MachineExtensions.placement(context, state) != null
             ? state
             : null;
