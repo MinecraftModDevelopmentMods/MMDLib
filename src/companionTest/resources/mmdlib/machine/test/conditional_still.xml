@@ -20,7 +20,7 @@
       <extension id="cap" offset="1 1 0">
         <appearance invisible="true"/>
         <shapes>
-          <shape id="plate" bounds="0 14 0 16 16 16" when="$energy.energy.stored == 350"/>
+          <shape id="plate" bounds="0 14 0 16 16 16" when="$processors.still.paused"/>
         </shapes>
       </extension>
     </group>

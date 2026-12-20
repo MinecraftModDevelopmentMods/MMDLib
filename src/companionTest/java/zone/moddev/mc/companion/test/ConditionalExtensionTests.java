@@ -634,7 +634,10 @@ public final class ConditionalExtensionTests {
                 !WrenchActions.rotate(machine) && machine.hasExtension("cap")
                     && level.isEmptyBlock(target),
                 "The full-cube fallback would overlap the chicken");
-            machine.energy.setStored(350);
+            machine.features
+                .findProcessor("still",
+                    zone.moddev.mc.lib.machine.feature.RecipeProcessor.class)
+                .orElseThrow().pause();
             h.assertTrue(
                 WrenchActions.rotate(machine) && machine.hasExtension("cap")
                     && !level.isEmptyBlock(target),
