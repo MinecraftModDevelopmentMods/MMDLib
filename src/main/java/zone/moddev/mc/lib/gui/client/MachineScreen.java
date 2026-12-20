@@ -490,16 +490,16 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
         drawers.userInput();
-        if (addonDialog.key(key, scan, modifiers))
-            return true;
-        // A lost drawer acknowledgment must never trap the player in the
-        // screen.
-        if (drawers.pending() && (key == 256
+        // A pending editor cannot submit another close request. Keep the
+        // local exit available even if the server never acknowledges it.
+        if ((drawers.pending() || addonDialog.pending()) && (key == 256
             || net.minecraft.client.Minecraft.getInstance().options.keyInventory
                 .matches(key, scan))) {
             onClose();
             return true;
         }
+        if (addonDialog.key(key, scan, modifiers))
+            return true;
         if (drawers.key(key, scan, modifiers))
             return true;
         updateBehaviors();

@@ -319,6 +319,23 @@ final class AutomationClientSmoke {
                 });
             var popup = screen.addonBounds().orElseThrow();
             screen.mouseClicked(popup.right() - 22, popup.y() + 11, 0);
+            // Exercise the same live session before the collapse reply arrives.
+            // Intercept the local exit so the smoke can still verify that
+            // reply.
+            var probe = new MachineScreen(menu, mc.player.getInventory(),
+                screen.getTitle()) {
+                boolean closed;
+
+                @Override
+                public void onClose() {
+                    closed = true;
+                }
+            };
+            probe.init(mc, screen.width, screen.height);
+            if (!a.pending() || probe.addonBounds().isEmpty()
+                || !probe.keyPressed(256, 0, 0) || !probe.closed)
+                throw new AssertionError(
+                    "Escape exits while an add-on close is pending");
             stage++;
             return false;
         }

@@ -205,6 +205,10 @@ public final class AddonDialog {
         return true;
     }
 
+    boolean pending() {
+        return session != null && session.addonPending();
+    }
+
     boolean key(int key, int scan, int modifiers) {
         if (layout() == null)
             return false;
