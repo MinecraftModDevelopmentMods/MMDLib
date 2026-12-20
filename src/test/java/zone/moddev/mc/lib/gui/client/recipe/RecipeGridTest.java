@@ -29,6 +29,15 @@ class RecipeGridTest {
     }
 
     @Test
+    void fluidAmountsFitTheFirstSlotWithoutEnlargingShortLabels() {
+        assertEquals(1f, MachineRecipeView.amountScale(12));
+        int right = RecipeGrid.DEFAULT.x(false, 0) + 16;
+        for (int width : new int[]{18, 24, 60})
+            assertEquals(RecipeGrid.DEFAULT.x(false, 0),
+                right - width * MachineRecipeView.amountScale(width), 0.001f);
+    }
+
+    @Test
     void invalidGeometryAndExternalMarkupAreRejected() {
         assertThrows(IllegalArgumentException.class,
             () -> parse("<recipe-grid pitch='0'/>"));

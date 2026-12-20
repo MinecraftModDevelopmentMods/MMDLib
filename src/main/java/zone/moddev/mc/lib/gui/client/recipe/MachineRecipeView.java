@@ -188,10 +188,23 @@ public final class MachineRecipeView implements RecipePresentation {
             RecipeFluidRenderer.draw(graphics, cell.x(), cell.y(), 16, 16,
                 fluid, 1);
             String amount = Integer.toString(fluid.getAmount());
-            graphics.drawString(font, amount,
-                cell.x() + 16 - font.width(amount), cell.y() + 8, 0xffffffff,
-                true);
+            int width = font.width(amount);
+            float scale = amountScale(width);
+            var pose = graphics.pose();
+            pose.pushPose();
+            try {
+                pose.translate(cell.x() + 16, cell.y() + 16, 0);
+                pose.scale(scale, scale, 1);
+                graphics.drawString(font, amount, -width, -font.lineHeight,
+                    0xffffffff, true);
+            } finally {
+                pose.popPose();
+            }
         }
+    }
+
+    static float amountScale(int width) {
+        return width <= 16 ? 1f : 16f / width;
     }
 
     public void drawFrame(GuiGraphics graphics) {
