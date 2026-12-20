@@ -55,6 +55,18 @@ class RecipeGridTest {
     }
 
     @Test
+    void energyCostsKeepEveryDigitAcrossGroups() {
+        var single = new MachineRecipeView.EnergyTotal();
+        single.add(9_007_199_254_740_993L);
+        assertEquals("9,007,199,254,740,993", single.formatted());
+
+        var combined = new MachineRecipeView.EnergyTotal();
+        combined.add(5_000_000_000_000_000_000L);
+        combined.add(5_000_000_000_000_000_000L);
+        assertEquals("10,000,000,000,000,000,000", combined.formatted());
+    }
+
+    @Test
     void invalidGeometryAndExternalMarkupAreRejected() {
         assertThrows(IllegalArgumentException.class,
             () -> parse("<recipe-grid pitch='0'/>"));

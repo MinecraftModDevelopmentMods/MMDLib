@@ -1,5 +1,7 @@
 package zone.moddev.mc.lib.gui.client.recipe;
 
+import java.math.BigInteger;
+
 import java.text.NumberFormat;
 
 import java.util.ArrayList;
@@ -66,11 +68,11 @@ public final class MachineRecipeView implements RecipePresentation {
         var items = new ArrayList<ItemCell>();
         var fluids = new ArrayList<FluidCell>();
         int inputs = 0;
-        long totalEnergy = 0;
+        var totalEnergy = new EnergyTotal();
         for (var group : recipe.inputs().entrySet())
             for (var part : group.getValue()) {
                 if (part instanceof MachineIngredient.EnergyPart power) {
-                    totalEnergy += power.amount();
+                    totalEnergy.add(power.amount());
                     continue;
                 }
                 int x = grid.x(false, inputs);
@@ -134,10 +136,10 @@ public final class MachineRecipeView implements RecipePresentation {
         fluidCells = List.copyOf(fluids);
         duration = Component.translatable("jei.mmdlib.machine.time",
             number(recipe.time() / 20.0));
-        energy = totalEnergy == 0
+        energy = totalEnergy.empty()
             ? Component.empty()
             : Component.translatable("jei.mmdlib.machine.energy",
-                number(totalEnergy));
+                totalEnergy.formatted());
         var font = Minecraft.getInstance().font;
         labels = LabelLayout.fit(grid, font.width(duration),
             font.width(energy));
@@ -145,7 +147,7 @@ public final class MachineRecipeView implements RecipePresentation {
         int width = grid.width() - 4;
         if (labels.stacked()) {
             lines.addAll(font.split(duration, width));
-            if (totalEnergy != 0)
+            if (!totalEnergy.empty())
                 lines.addAll(font.split(energy, width));
         }
         if (!detail.getString().isEmpty())
@@ -255,6 +257,23 @@ public final class MachineRecipeView implements RecipePresentation {
         return stacks.get(level == null
             ? 0
             : Math.floorMod(level.getGameTime() / 20, stacks.size()));
+    }
+
+    // Each group can require a full long. Keep their combined cost exact.
+    static final class EnergyTotal {
+        private BigInteger total = BigInteger.ZERO;
+
+        void add(long amount) {
+            total = total.add(BigInteger.valueOf(amount));
+        }
+
+        boolean empty() {
+            return total.signum() == 0;
+        }
+
+        String formatted() {
+            return NumberFormat.getIntegerInstance(Locale.ROOT).format(total);
+        }
     }
 
     private static String number(double amount) {
