@@ -186,7 +186,10 @@ public final class AutomationPortTests {
         host.energy.setStored(200);
         var base = level.getCapability(cap, pos, null);
         var output = level.getCapability(cap, pos.above(), Direction.DOWN);
-        var denied = level.getCapability(cap, pos.above(), Direction.EAST);
+        var right = RelativeFace.RIGHT.toWorld(host.facing());
+        var denied = level.getCapability(cap, pos.above(), right);
+        h.assertTrue(denied != null,
+            "The dock exposes an energy port on its right face");
         h.assertTrue(
             base.extractEnergy(50, false) == 50
                 && output.extractEnergy(50, false) == 50 && !output.canReceive()
