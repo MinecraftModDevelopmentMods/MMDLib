@@ -31,10 +31,20 @@ public final class AutomationTransfers {
      * simulations.
      */
     public interface Endpoint {
+        /**
+         * Return a handler of the same resource type for this operation, or
+         * {@code null} to skip it. For asynchronous pulls, the returned handler
+         * must also implement {@link Endpoint} so it can receive
+         * {@link #request(int)} with the selected inventory, group and column.
+         */
         Object view(AutomationInventory inventory, int group, int column,
             boolean input);
 
         /**
+         * Called on the scoped view after a fresh pull moves nothing and leaves
+         * no resources in escrow. The scheduler never falls back to the cached
+         * capability.
+         *
          * Return true if a future delivery was requested or is already pending.
          */
         default boolean request(int max) {
@@ -325,8 +335,6 @@ public final class AutomationTransfers {
             if (!pending && (spec == null || !spec.accepts(group)
                 || !addon.accepts(stack, group)))
                 continue;
-            if (state == null)
-                state = inventory.transferState(group.id(), c);
             long cost = pending ? state.getLong("cost") : spec.energyPerUnit();
             int batch = pending ? state.getInt("batch") : spec.batch();
             if (!pending && Math.floorMod(level.getGameTime() + index,
@@ -345,7 +353,7 @@ public final class AutomationTransfers {
                 value)
                 && (predicate == null || predicate.matches(filter, value,
                     level.registryAccess()));
-            int first = state.getInt("face");
+            int first = state == null ? 0 : state.getInt("face");
             boolean both = !pending && spec.direction() == IoMode.BOTH;
             for (int offset = 0; offset < (both ? 12 : 6); offset++) {
                 int face = Math.floorMod(first + offset / (both ? 2 : 1), 6);
@@ -381,16 +389,18 @@ public final class AutomationTransfers {
                         group.origin(inventory.owner().getBlockPos()));
                 if (!(pending && input) && remote == null)
                     continue;
-                if (!pending) {
-                    state.putBoolean("input", input);
-                    state.putLong("cost", cost);
-                    state.putInt("batch", batch);
-                    state.putInt("face", face);
-                }
                 if (remote instanceof Endpoint endpoint) {
                     remote = endpoint.view(inventory, g, c, input);
                     if (remote == null)
                         continue;
+                }
+                if (!pending) {
+                    if (state == null)
+                        state = inventory.transferState(group.id(), c);
+                    state.putBoolean("input", input);
+                    state.putLong("cost", cost);
+                    state.putInt("batch", batch);
+                    state.putInt("face", face);
                 }
                 long reserved = cost * max;
                 var charge = reserved > 0 && power != null

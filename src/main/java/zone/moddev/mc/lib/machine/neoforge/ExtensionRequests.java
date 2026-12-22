@@ -70,7 +70,13 @@ final class ExtensionRequests {
         for (var spec : owner.definition.behavior().extensions()) {
             if (!states.contains(spec.id()))
                 continue;
-            var status = ExtensionStatus.valueOf(states.getString(spec.id()));
+            ExtensionStatus status;
+            try {
+                status = ExtensionStatus.valueOf(states.getString(spec.id()));
+            } catch (IllegalArgumentException unknown) {
+                // Keep the last known status and apply the rest of the update.
+                continue;
+            }
             changed |= reported.put(spec.id(), status) != status;
         }
         if (changed)

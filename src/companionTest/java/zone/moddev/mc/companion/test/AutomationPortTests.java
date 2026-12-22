@@ -147,6 +147,34 @@ public final class AutomationPortTests {
     }
 
     @GameTest(template = "empty")
+    public static void unavailableViewPreservesTransferState(GameTestHelper h) {
+        var host = PortingHooksTests.place(h, "test/paid_output");
+        h.getLevel().setBlockAndUpdate(host.getBlockPos().below(),
+            Blocks.WAXED_COPPER_BLOCK.defaultBlockState());
+        var inventory = host.resources.automation();
+        inventory.slots().setStackInSlot(
+            AutomationInventory.addonSlot(inventory.index("energy"), 0),
+            new ItemStack(Items.QUARTZ));
+        host.energy.setStored(64);
+        var endpoint = (TestAutomationCapabilities.UnavailableEndpoint) inventory
+            .neighbour(Capabilities.EnergyStorage.BLOCK, Direction.DOWN);
+        AutomationTransfers.tick(inventory, host.energy);
+        h.assertTrue(
+            endpoint.attempts == 1
+                && inventory.existingTransferState("energy", 0) == null,
+            "A refused view must not create transfer state");
+        var state = inventory.transferState("energy", 0);
+        state.putInt("face", RelativeFace.FRONT.ordinal());
+        var before = state.copy();
+        AutomationTransfers.tick(inventory, host.energy);
+        h.assertTrue(
+            endpoint.attempts == 2 && before.equals(state)
+                && host.energy.stored() == 64,
+            "A refused view must preserve the previous face, metadata and power");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void energyExportsBudgetPayloadAndFee(GameTestHelper h) {
         var host = PortingHooksTests.place(h, "test/paid_output");
         var level = h.getLevel();

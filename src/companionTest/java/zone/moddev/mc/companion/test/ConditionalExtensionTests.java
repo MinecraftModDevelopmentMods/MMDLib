@@ -64,6 +64,30 @@ public final class ConditionalExtensionTests {
     }
 
     @GameTest(template = "empty")
+    public static void unknownExtensionStatusIsSkipped(GameTestHelper h) {
+        var host = place(h);
+        var registries = h.getLevel().registryAccess();
+        var client = (DefinedMachineEntity) host.getType()
+            .create(host.getBlockPos(), host.getBlockState());
+        var update = host.getUpdateTag(registries);
+        var states = new CompoundTag();
+        update.getCompound("mmdlib_machine").put("extension_status", states);
+        states.putString("sign", ExtensionStatus.PRESENT.name());
+        client.loadWithComponents(update, registries);
+        states.putString("sign", "FUTURE_STATUS");
+        states.putString("vent", ExtensionStatus.BLOCKED.name());
+        client.loadWithComponents(update, registries);
+        var reported = client.getUpdateTag(registries)
+            .getCompound("mmdlib_machine").getCompound("extension_status");
+        h.assertTrue(
+            reported.getString("sign").equals(ExtensionStatus.PRESENT.name())
+                && reported.getString("vent")
+                    .equals(ExtensionStatus.BLOCKED.name()),
+            "Keep the last known status and apply later valid entries");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void unsafePackageDepthLeavesMachineAndContentsInPlace(
         GameTestHelper h) {
         var machine = PortingHooksTests.place(h, "battery_workshop");

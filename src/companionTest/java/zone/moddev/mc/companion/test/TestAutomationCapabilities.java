@@ -10,13 +10,16 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.material.Fluids;
 
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.capabilities.BlockCapability;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.energy.EnergyStorage;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -24,6 +27,8 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import zone.moddev.mc.companion.CompanionMod;
 import zone.moddev.mc.lib.api.automation.AddonCapabilities;
 import zone.moddev.mc.lib.api.automation.AddonSpec;
+import zone.moddev.mc.lib.api.automation.AutomationInventory;
+import zone.moddev.mc.lib.api.automation.AutomationTransfers;
 import zone.moddev.mc.lib.api.automation.FilterControl;
 import zone.moddev.mc.lib.api.automation.InventoryFilter;
 import zone.moddev.mc.lib.api.automation.ResourceGroup;
@@ -43,8 +48,27 @@ public final class TestAutomationCapabilities {
     public static final Map<BlockPos, Integer> LOOKUPS = new HashMap<>();
     public static final AtomicInteger SPECIFICATIONS = new AtomicInteger();
 
+    static final class UnavailableEndpoint extends EnergyStorage
+        implements AutomationTransfers.Endpoint {
+        int attempts;
+
+        UnavailableEndpoint() {
+            super(64);
+        }
+
+        @Override
+        public Object view(AutomationInventory inventory, int group, int column,
+            boolean input) {
+            attempts++;
+            return null;
+        }
+    }
+
     @SubscribeEvent
     public static void register(RegisterCapabilitiesEvent event) {
+        event.registerBlock(Capabilities.EnergyStorage.BLOCK,
+            (level, pos, state, entity, side) -> new UnavailableEndpoint(),
+            Blocks.WAXED_COPPER_BLOCK);
         event.registerBlockEntity(ITEMS, BlockEntityType.CHEST,
             (chest, side) -> {
                 LOOKUPS.merge(chest.getBlockPos(), 1, Integer::sum);
