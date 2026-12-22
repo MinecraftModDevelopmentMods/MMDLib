@@ -96,7 +96,7 @@ public class AutomationInventoryElement extends InventoryElement {
      * rendering.
      */
     public zone.moddev.mc.lib.gui.layout.Rect drawerSlotBounds(int index) {
-        return slotBounds(index).offset(26, 74);
+        return slotBounds(index).offset(26, index < COLUMNS ? 74 : 86);
     }
 
     public zone.moddev.mc.lib.gui.layout.Rect filterToggleBounds(int column) {

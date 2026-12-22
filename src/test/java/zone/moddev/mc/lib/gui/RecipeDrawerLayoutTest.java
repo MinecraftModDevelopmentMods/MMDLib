@@ -62,6 +62,50 @@ class RecipeDrawerLayoutTest {
     }
 
     @Test
+    void wideRecipesExposeOutputColumnsAndTheirTooltipCoordinates() {
+        var panel = new Rect(72, 30, 176, 176);
+        var tab = new Rect(248, 54, 22, 24);
+        var body = RecipeDrawerLayout.body(Edge.RIGHT, tab, panel, 320, 236,
+            260, 24);
+        var viewport = RecipeDrawerLayout.content(body);
+        int overflow = 260 - viewport.width();
+        assertTrue(overflow > 0);
+        var track = RecipeDrawerLayout.horizontalTrack(body);
+        assertEquals(0,
+            RecipeDrawerLayout.horizontalOffset(body, track.x(), overflow));
+        int end = RecipeDrawerLayout.horizontalOffset(body, track.right() - 1,
+            overflow);
+        assertEquals(overflow, end);
+        assertEquals(track.right(),
+            RecipeDrawerLayout.horizontalThumb(body, end, overflow).right());
+        var last = RecipeDrawerLayout.row(body, 24, 0, 0, end, overflow);
+        assertEquals(viewport.right(), last.right());
+        assertTrue(viewport.contains(last.x() + 255, last.y() + 16));
+        assertEquals(240, viewport.right() - 20 - last.x());
+    }
+
+    @Test
+    void tallRecipesExpandThenScrollToTheLastPixel() {
+        var panel = new Rect(300, 30, 220, 176);
+        var tab = new Rect(278, 54, 22, 24);
+        var expanded = RecipeDrawerLayout.body(Edge.LEFT, tab, panel, 900, 400,
+            155, 133);
+        assertEquals(133, RecipeDrawerLayout.content(expanded).height());
+        assertEquals(0, RecipeDrawerLayout.scrollLimit(expanded, 133));
+
+        var shortBody = RecipeDrawerLayout.body(Edge.LEFT, tab, panel, 900, 180,
+            155, 133);
+        var viewport = RecipeDrawerLayout.content(shortBody);
+        assertEquals(1, RecipeDrawerLayout.pageSize(shortBody, 133));
+        int limit = RecipeDrawerLayout.scrollLimit(shortBody, 133);
+        assertTrue(limit > 0);
+        assertEquals(0, RecipeDrawerLayout.scrollLimit(shortBody, 24));
+        var last = RecipeDrawerLayout.row(shortBody, 133, 0, limit);
+        assertEquals(viewport.bottom(), last.bottom());
+        assertEquals(132, viewport.bottom() - 1 - last.y());
+    }
+
+    @Test
     void wideScreensUseTheSideMarginAndShortScreensPageCompleteRows() {
         var panel = new Rect(300, 30, 220, 190);
         var tab = new Rect(278, 54, 22, 24);

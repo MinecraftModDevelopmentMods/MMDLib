@@ -1,4 +1,4 @@
 {
   "replace": false,
-  "values": ["mmdlib:machine_recovery_capsule"]
+  "values": ["mmdlib:machine_recovery_capsule", "mmdlib:machine_package"]
 }

@@ -1,51 +1,59 @@
 package zone.moddev.mc.lib.api.automation;
 
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.CustomData;
 
 /**
  * A filter's predicate and editor are item-provided, and have no dependency on
  * a client screen.
  */
-public interface InventoryFilter {
-    ResourceType<?> resource(ItemStack stack);
+public interface InventoryFilter extends InventoryAddon, ConfigurableAddon {
+    /** Generic attachments may support several payload types. */
+    default boolean supportsResource(ItemStack filter, ResourceType<?> type) {
+        return resource(filter) == type;
+    }
 
-    ResourceLocation editorType(ItemStack stack);
+    @Override
+    default boolean acceptsResource(ItemStack stack, Object value,
+        HolderLookup.Provider registries) {
+        return registries != null && matches(stack, value, registries);
+    }
 
-    FilterControl controls(ItemStack stack);
+    @Override
+    default String storageKey() {
+        return "mmdlib_filter";
+    }
+
+    @Override
+    default Button button(ItemStack stack) {
+        return new Button(0, net.minecraft.network.chat.Component
+            .translatable("screen.mmdlib.automation.filter"));
+    }
 
     boolean matches(ItemStack filter, Object resource,
         HolderLookup.Provider registries);
 
-    default CompoundTag configuration(ItemStack stack) {
-        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
-            .copyTag().getCompound("mmdlib_filter");
+    /** Resolve a supported grid's sample from the authoritative cursor. */
+    default String sample(ResourceType<?> type, ItemStack filter,
+        ItemStack cursor, HolderLookup.Provider registries) {
+        return type == resource(filter)
+            ? sample(filter, cursor, registries)
+            : sampleId(type, cursor);
     }
 
-    default void configure(ItemStack stack, CompoundTag configuration) {
-        var data = stack
-            .getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
-            .copyTag();
-        data.put("mmdlib_filter", configuration.copy());
-        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(data));
-    }
-
-    /**
-     * Derive an approved sample from the authoritative cursor; never trust
-     * client item NBT.
-     */
+    /** Derive a sample for this filter's primary resource. */
     default String sample(ItemStack filter, ItemStack cursor,
         HolderLookup.Provider registries) {
+        return sampleId(resource(filter), cursor);
+    }
+
+    private static String sampleId(ResourceType<?> type, ItemStack cursor) {
         if (cursor.isEmpty())
             return "";
-        if (resource(filter) == ResourceType.ITEMS)
+        if (type == ResourceType.ITEMS)
             return net.minecraft.core.registries.BuiltInRegistries.ITEM
                 .getKey(cursor.getItem()).toString();
-        if (resource(filter) == ResourceType.FLUIDS) {
+        if (type == ResourceType.FLUIDS) {
             var fluid = net.neoforged.neoforge.fluids.FluidUtil
                 .getFluidContained(cursor);
             return fluid
@@ -56,30 +64,4 @@ public interface InventoryFilter {
         return "";
     }
 
-    /**
-     * Validate the whole candidate before the host atomically replaces its
-     * installed stack.
-     */
-    default boolean validate(ItemStack filter, CompoundTag candidate,
-        HolderLookup.Provider registries) {
-        return true;
-    }
-
-    /**
-     * Standard controls; custom filters can further constrain the proposed
-     * configuration.
-     */
-    default boolean edit(ItemStack copy, String id, int index, String value,
-        ItemStack cursor, HolderLookup.Provider registries) {
-        var control = FilterControl.flatten(controls(copy)).stream()
-            .filter(c -> c.id().equals(id)).findFirst().orElse(null);
-        var config = configuration(copy);
-        if (control == null || !control.edit(new FilterControl.Edit(this, copy,
-            config, index, value, cursor, registries)))
-            return false;
-        if (!validate(copy, config, registries))
-            return false;
-        configure(copy, config);
-        return true;
-    }
 }

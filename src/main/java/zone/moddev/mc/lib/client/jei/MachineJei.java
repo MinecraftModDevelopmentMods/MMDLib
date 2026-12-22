@@ -49,6 +49,10 @@ import zone.moddev.mc.lib.machine.recipe.MachineRecipeEntry;
 /** Loaded exclusively by the optional JEI plugin. */
 final class MachineJei {
     private static IJeiRuntime runtime;
+    // Grids supplied by other plugins also need renderers during recipe
+    // indexing,
+    // before JEI publishes its runtime. Resolve these at layout time.
+    static JeiRecipeSlots slots;
     private static final Set<String> UNKNOWN = new HashSet<>();
 
     private static Rect2i rect(Rect r) {
@@ -74,6 +78,7 @@ final class MachineJei {
 
     static void unavailable() {
         runtime = null;
+        slots = null;
         MachineScreen.drawerBottomInset = () -> 4;
         MachineScreen.recipes = (s, e) -> false;
         MachineScreen.recipeTooltip = (s, e) -> false;
@@ -119,6 +124,11 @@ final class MachineJei {
         };
     }
 
+    private static List<Rect> visibleRegions(Rect bounds,
+        Optional<Rect> cover) {
+        return cover.map(bounds::subtract).orElseGet(() -> List.of(bounds));
+    }
+
     static void gui(IGuiHandlerRegistration registration) {
         registration.addGuiContainerHandler(MachineScreen.class,
             new IGuiContainerHandler<MachineScreen>() {
@@ -132,12 +142,18 @@ final class MachineJei {
                 public Collection<IGuiClickableArea> getGuiClickableAreas(
                     MachineScreen screen, double mx, double my) {
                     var result = new ArrayList<IGuiClickableArea>();
+                    // JEI click areas are GUI-relative. Ghost targets use
+                    // screen coordinates.
+                    var cover = screen.addonBounds().map(
+                        r -> r.offset(-screen.guiLeft(), -screen.guiTop()));
                     for (var e : screen.getMenu().elements)
                         if (screen.visible(e)
                             && !e.common().jeiRecipes().isEmpty()) {
                             var types = types(screen, e);
-                            var r = screen.layout.bounds(e);
-                            if (!types.isEmpty()) {
+                            if (types.isEmpty())
+                                continue;
+                            for (var r : visibleRegions(screen.layout.bounds(e),
+                                cover)) {
                                 var basic = IGuiClickableArea.createBasic(r.x(),
                                     r.y(), r.width(), r.height(),
                                     types.toArray(RecipeType<?>[]::new));
@@ -158,21 +174,25 @@ final class MachineJei {
                     if (type == null)
                         return List.of();
                     var result = new ArrayList<Target<I>>();
+                    var cover = screen.addonBounds();
                     for (var target : IngredientDrops.targets(
                         screen.presentation(), screen.getMenu().elements, type,
                         ingredient.getIngredient())) {
-                        result.add(new Target<>() {
-                            public Rect2i getArea() {
-                                return rect(target.bounds());
-                            }
+                        for (var region : visibleRegions(target.bounds(),
+                            cover))
+                            result.add(new Target<>() {
+                                public Rect2i getArea() {
+                                    return rect(region);
+                                }
 
-                            public void accept(I value) {
-                                if (runtime != null
-                                    && net.minecraft.client.Minecraft
-                                        .getInstance().screen == screen)
-                                    target.accept().test(value);
-                            }
-                        });
+                                public void accept(I value) {
+                                    if (runtime != null
+                                        && cover.equals(screen.addonBounds())
+                                        && net.minecraft.client.Minecraft
+                                            .getInstance().screen == screen)
+                                        target.accept().test(value);
+                                }
+                            });
                     }
                     return result;
                 }

@@ -24,6 +24,34 @@ import zone.moddev.mc.lib.api.capabilities.*;
  * disagree with their simulation.
  */
 public final class AutomationTransfers {
+    /**
+     * Optional neighbour integration for asynchronous inventories. A scoped
+     * view lasts for one operation only. The cached capability is never
+     * reconfigured. Requests are explicit, never triggered by extraction
+     * simulations.
+     */
+    public interface Endpoint {
+        /**
+         * Return a handler of the same resource type for this operation, or
+         * {@code null} to skip it. For asynchronous pulls, the returned handler
+         * must also implement {@link Endpoint} so it can receive
+         * {@link #request(int)} with the selected inventory, group and column.
+         */
+        Object view(AutomationInventory inventory, int group, int column,
+            boolean input);
+
+        /**
+         * Called on the scoped view after a fresh pull moves nothing and leaves
+         * no resources in escrow. The scheduler never falls back to the cached
+         * capability.
+         *
+         * Return true if a future delivery was requested or is already pending.
+         */
+        default boolean request(int max) {
+            return false;
+        }
+    }
+
     public interface Transport<T> {
         BlockCapability<T, Direction> capability();
 
@@ -237,6 +265,26 @@ public final class AutomationTransfers {
         return payload;
     }
 
+    // Both migration and normal loading must recognize cargo before deciding
+    // whether a transfer record is just an idle cursor.
+    static String savedType(CompoundTag state) {
+        String type = state.getString("resource");
+        // Custom schemas can use the same field names as built-in cargo.
+        if (!type.isEmpty() && !type.equals(ResourceType.ITEMS.id().toString())
+            && !type.equals(ResourceType.FLUIDS.id().toString())
+            && !type.equals(ResourceType.ENERGY.id().toString()))
+            return type;
+        // Older built-in records can lack a type or retain the cursor's old
+        // type.
+        if (state.contains("fluid"))
+            return ResourceType.FLUIDS.id().toString();
+        if (state.contains("energy"))
+            return ResourceType.ENERGY.id().toString();
+        if (state.contains("item"))
+            return ResourceType.ITEMS.id().toString();
+        return type;
+    }
+
     /**
      * Preserve unknown transport state too, so removing a mod cannot destroy
      * its pending resources.
@@ -275,32 +323,37 @@ public final class AutomationTransfers {
             int index = (start + n) % total, g = index / COLUMNS,
                 c = index % COLUMNS;
             var group = inventory.group(g);
+            if (!group.available())
+                continue;
             var stack = inventory.addon(g, c);
             var addon = stack.getCapability(AddonCapabilities.ADDON);
             var state = inventory.existingTransferState(group.id(), c);
             boolean pending = state != null && pending(group.type(), state);
-            AddonSpec spec = addon == null ? null : addon.specification(stack);
-            if (!pending && (spec == null || !spec.accepts(group)))
+            var spec = addon == null
+                ? null
+                : stack.getCapability(AddonCapabilities.TRANSFER);
+            if (!pending && (spec == null || !spec.accepts(group)
+                || !addon.accepts(stack, group)))
                 continue;
-            if (state == null)
-                state = inventory.transferState(group.id(), c);
             long cost = pending ? state.getLong("cost") : spec.energyPerUnit();
             int batch = pending ? state.getInt("batch") : spec.batch();
             if (!pending && Math.floorMod(level.getGameTime() + index,
                 spec.interval()) != 0)
                 continue;
-            int max = (int) Math.min(batch,
+            int budget = (int) Math.min(batch,
                 cost == 0 ? batch : power == null ? 0 : power.stored() / cost);
-            if (max <= 0)
+            if (budget <= 0)
                 continue;
             var filter = inventory.filter(g, c);
             var predicate = filter.getCapability(AddonCapabilities.FILTER);
             if (!pending && !filter.isEmpty()
                 && (predicate == null || !addon.acceptsFilter(stack, filter)))
                 continue;
-            Predicate<Object> accepts = value -> predicate == null
-                || predicate.matches(filter, value, level.registryAccess());
-            int first = state.getInt("face");
+            Predicate<Object> accepts = value -> inventory.acceptsResource(g,
+                value)
+                && (predicate == null || predicate.matches(filter, value,
+                    level.registryAccess()));
+            int first = state == null ? 0 : state.getInt("face");
             boolean both = !pending && spec.direction() == IoMode.BOTH;
             for (int offset = 0; offset < (both ? 12 : 6); offset++) {
                 int face = Math.floorMod(first + offset / (both ? 2 : 1), 6);
@@ -315,30 +368,60 @@ public final class AutomationTransfers {
                     ? !group.mode(direction).canInsert()
                     : !group.mode(direction).canExtract()))
                     continue;
+                // Fresh exports can draw their payload and fee from the same
+                // store. Escrow already owns its payload. Keep the input budget
+                // independent for bidirectional modules.
+                int max = budget;
+                if (!pending && !input && cost > 0
+                    && group.exportsFrom(power)) {
+                    if (cost == Long.MAX_VALUE)
+                        continue;
+                    max = (int) Math.min(budget, power.stored() / (cost + 1));
+                    if (max <= 0)
+                        continue;
+                }
                 var transport = TRANSPORTS.get(group.type());
-                if (transport == null || (!(pending && input) && inventory
-                    .neighbour(transport.capability(), direction) == null))
+                if (transport == null)
                     continue;
+                Object remote = pending && input
+                    ? null
+                    : inventory.neighbour(transport.capability(), direction,
+                        group.origin(inventory.owner().getBlockPos()));
+                if (!(pending && input) && remote == null)
+                    continue;
+                if (remote instanceof Endpoint endpoint) {
+                    remote = endpoint.view(inventory, g, c, input);
+                    if (remote == null)
+                        continue;
+                }
                 if (!pending) {
+                    if (state == null)
+                        state = inventory.transferState(group.id(), c);
                     state.putBoolean("input", input);
                     state.putLong("cost", cost);
                     state.putInt("batch", batch);
                     state.putInt("face", face);
                 }
                 long reserved = cost * max;
-                if (reserved > 0 && (power == null || !power.reserve(reserved)))
+                var charge = reserved > 0 && power != null
+                    ? power.holdTransferCost(reserved)
+                    : null;
+                if (reserved > 0 && charge == null)
                     break;
-                int moved;
+                int moved = 0;
                 try {
-                    moved = move(group, inventory, direction, input, pending,
-                        max, accepts, state);
-                } catch (RuntimeException failure) {
-                    inventory.refund(power, reserved);
+                    moved = move(group, remote, inventory, direction, input,
+                        pending, max, accepts, state);
+                } finally {
+                    if (charge != null)
+                        inventory.refund(power, charge.settle(cost * moved));
                     inventory.owner().setChanged();
-                    throw failure;
                 }
-                inventory.refund(power, reserved - cost * moved);
-                inventory.owner().setChanged();
+                if (input && !pending && moved == 0
+                    && !pending(group.type(), state)
+                    && remote instanceof Endpoint endpoint
+                    && endpoint.request(max))
+                    break;
                 if (moved > 0 || (pending && input)
                     || (!pending && pending(group.type(), state))) {
                     if (!pending(group.type(), state))
@@ -350,7 +433,7 @@ public final class AutomationTransfers {
     }
 
     @SuppressWarnings("unchecked")
-    private static <T> int move(ResourceGroup<T> group,
+    private static <T> int move(ResourceGroup<T> group, Object remote,
         AutomationInventory inventory, Direction direction, boolean input,
         boolean pending, int max, Predicate<Object> filter,
         CompoundTag escrow) {
@@ -361,7 +444,7 @@ public final class AutomationTransfers {
         if (pending && input)
             return transport.deliver(group.port(null), max, escrow,
                 level.registryAccess());
-        T neighbour = inventory.neighbour(transport.capability(), direction);
+        T neighbour = group.type().handlerType().cast(remote);
         if (neighbour == null)
             return 0;
         if (pending)

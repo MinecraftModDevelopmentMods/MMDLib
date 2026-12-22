@@ -1,18 +1,26 @@
 package zone.moddev.mc.companion.test;
 
+import io.netty.buffer.Unpooled;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.MenuScreens;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
 
 import zone.moddev.mc.companion.CompanionAddons;
 import zone.moddev.mc.companion.ProcessorEntity;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
+import zone.moddev.mc.lib.common.item.BasicFilterMenu;
+import zone.moddev.mc.lib.gui.client.AddonDialog;
 import zone.moddev.mc.lib.gui.client.MachineScreen;
 import zone.moddev.mc.lib.gui.layout.AutomationLayout;
-import zone.moddev.mc.lib.gui.layout.SideDrawerLayout;
 import zone.moddev.mc.lib.gui.model.containers.PlayerInventoryElement;
+import zone.moddev.mc.lib.gui.runtime.ScreenRuntime;
 import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
 
 /**
@@ -22,6 +30,52 @@ import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
 final class AutomationClientSmoke {
     private static int stage;
     private static int compactHeight;
+
+    private static void checkEditorKeys(Screen screen) {
+        // Tab focuses the toggle without sending a configuration change.
+        if (!screen.keyPressed(258, 0, 0) || !screen.keyReleased(258, 0, 0))
+            throw new AssertionError(
+                "Focused filter missed Tab press or release in "
+                    + screen.getClass().getSimpleName());
+    }
+
+    private static void checkHeldEditorKeys(MachineScreen parent,
+        ItemStack stack) {
+        var client = Minecraft.getInstance();
+        var inventory = client.player.getInventory();
+        var data = new RegistryFriendlyByteBuf(Unpooled.buffer(),
+            client.level.registryAccess());
+        try {
+            data.writeInt(inventory.selected);
+            ItemStack.STREAM_CODEC.encode(data, stack);
+            var menu = BasicFilterMenu.client(0, inventory, data);
+            menu.getSlot(0).set(stack.copy());
+            var screen = MenuScreens
+                .getScreenFactory(ScreenRuntime.BASIC_ADDON.get()).orElseThrow()
+                .create(menu, inventory, stack.getHoverName());
+            screen.init(client, parent.width, parent.height);
+            try {
+                checkEditorKeys(screen);
+                // Recipe viewers restore the original screen and menu.
+                screen.removed();
+                screen.init(client, parent.width, parent.height);
+                checkEditorKeys(screen);
+                // Click the inventory label without sending a slot packet.
+                var container = (AbstractContainerScreen<?>) screen;
+                int x = container.getGuiLeft() + 12;
+                int y = container.getGuiTop() + menu.getSlot(1).y - 8;
+                screen.mouseClicked(x, y, 0);
+                screen.mouseReleased(x, y, 0);
+                if (screen.keyReleased(258, 0, 0))
+                    throw new AssertionError(
+                        "Inventory click left the held filter focused");
+            } finally {
+                screen.removed();
+            }
+        } finally {
+            data.release();
+        }
+    }
 
     private static zone.moddev.mc.lib.gui.layout.Rect automationBounds(
         MachineScreen screen) {
@@ -143,36 +197,78 @@ final class AutomationClientSmoke {
             return false;
         }
         if (stage == 3) {
-            if (a.editor() != 0)
+            if (a
+                .editor() != zone.moddev.mc.lib.api.automation.AutomationInventory.COLUMNS)
                 throw new AssertionError("Filter editor opens");
-            var exclusions = screen.exclusions();
-            var ownExclusions = screen.drawers().entries().stream().filter(
-                zone.moddev.mc.lib.gui.client.SideConfigDrawer.class::isInstance)
-                .findFirst().orElseThrow().exclusions();
-            if (ownExclusions.size() != 2
-                || !exclusions.containsAll(ownExclusions))
+            var popup = screen.addonBounds().orElseThrow();
+            var inventory = screen.layout
+                .region(PlayerInventoryElement.INVENTORY).orElseThrow();
+            if (!screen.exclusions().contains(popup)
+                || popup.bottom() > screen.guiTop() + inventory.y()
+                || popup.right() > screen.panelBounds().right())
                 throw new AssertionError(
-                    "Filter must remain inside the existing drawer exclusion");
-            var drawer = automationBounds(screen);
-            if (drawer.y() != screen.guiTop() + SideDrawerLayout.MARGIN
-                || drawer.height() <= compactHeight
-                || drawer.bottom() <= screen.panelBounds().bottom()
-                || drawer.bottom() > screen.drawerBottom())
+                    "Filter floats over the panel and leaves player slots clear");
+            var probe = new MachineScreen(menu, mc.player.getInventory(),
+                screen.getTitle()) {
+                boolean dropped;
+
+                @Override
+                protected void slotClicked(
+                    net.minecraft.world.inventory.Slot slot, int index,
+                    int button, net.minecraft.world.inventory.ClickType type) {
+                    dropped |= index == -999;
+                }
+            };
+            probe.init(mc, screen.width, 480);
+            var tall = probe.addonBounds().orElseThrow();
+            if (tall.y() >= probe.guiTop())
                 throw new AssertionError(
-                    "A large filter should grow beyond the panel when the screen permits it");
+                    "Expected the tall filter to extend above the panel");
+            var carried = menu.getCarried();
+            try {
+                menu.setCarried(
+                    new ItemStack(net.minecraft.world.item.Items.STONE));
+                var drawer = automationBounds(probe);
+                if (!probe.mouseClicked(drawer.right() - 2, drawer.bottom() - 2,
+                    0))
+                    throw new AssertionError(
+                        "Expected a consumed drawer press");
+                probe.mouseReleased(0, 0, 0);
+                if (probe.dropped)
+                    throw new AssertionError(
+                        "Drawer release dropped the carried item");
+                probe.mouseClicked(tall.x() + 3, tall.y() + 1, 0);
+                probe.mouseClicked(tall.x() + 3, tall.y() + 1, 1);
+                probe.mouseReleased(0, 0, 1);
+                probe.mouseReleased(0, 0, 0);
+                if (probe.dropped)
+                    throw new AssertionError(
+                        "Overlapping dialog presses lost their releases");
+                probe.mouseClicked(probe.guiLeft() + 2,
+                    probe.panelBounds().bottom() - 2, 0);
+                probe.mouseReleased(tall.x() + 3, tall.y() + 1, 0);
+                if (probe.dropped)
+                    throw new AssertionError(
+                        "Releasing on the filter dropped the carried item");
+                probe.mouseClicked(probe.guiLeft() + 2,
+                    probe.panelBounds().bottom() - 2, 0);
+                probe.mouseReleased(0, 0, 0);
+                if (!probe.dropped)
+                    throw new AssertionError(
+                        "Releasing outside the UI should still drop items");
+            } finally {
+                menu.setCarried(carried);
+            }
             Screenshot.grab(mc.gameDirectory, "automation-filter-grid.png",
                 mc.getMainRenderTarget(), m -> {
                 });
             screen.resize(mc, screen.width, 360);
-            var limited = automationBounds(screen);
-            if (limited.bottom() != screen.drawerBottom())
-                throw new AssertionError(
-                    "The growing drawer must stop at the screen margin");
-            if (!screen.mouseScrolled(limited.x() + 40, limited.bottom() - 20,
+            var limited = screen.addonBounds().orElseThrow();
+            if (!screen.mouseScrolled(limited.x() + 40, limited.bottom() - 12,
                 0, -2))
                 throw new AssertionError(
-                    "The embedded filter grid must scroll inside the drawer");
-            a.send("edit", 0, 0, "deny", 0, "");
+                    "The filter dialog handles its own scroll");
+            a.submitAddon("deny", 0, "");
             stage++;
             return false;
         }
@@ -276,7 +372,7 @@ final class AutomationClientSmoke {
                     entries.add(net.minecraft.nbt.StringTag.valueOf(item));
                 config.put("samples", entries);
                 provider.configure(filter, config);
-                machine.automation.slots().setStackInSlot(4, filter);
+                machine.automation.slots().setStackInSlot(1, filter);
                 player.containerMenu.broadcastChanges();
             });
             a.send("select", 0, -1, "", 0, "");
@@ -284,17 +380,22 @@ final class AutomationClientSmoke {
             return false;
         }
         if (stage == 10) {
-            if (!a.filter(0, 0).is(CompanionAddons.ITEM_FILTER.get()))
+            if (!a.addon(0, 1).is(CompanionAddons.ITEM_FILTER.get()))
                 return false;
-            toggleFilter(screen);
+            var drawer = automationBounds(screen);
+            var button = AddonDialog.buttonBelow(AutomationLayout.addon(1))
+                .offset(drawer.x(), drawer.y());
+            if (!screen.mouseClicked(button.x() + 4, button.y() + 4, 0))
+                throw new AssertionError(
+                    "A direct filter has a configuration button");
             stage++;
             return false;
         }
         if (stage == 11) {
-            var provider = a.filter(0, 0).getCapability(
+            var provider = a.addon(0, 1).getCapability(
                 zone.moddev.mc.lib.api.automation.AddonCapabilities.FILTER);
             var samples = zone.moddev.mc.lib.api.automation.FilterControl
-                .flatten(provider.controls(a.filter(0, 0))).stream()
+                .flatten(provider.controls(a.addon(0, 1))).stream()
                 .filter(
                     c -> c instanceof zone.moddev.mc.lib.api.automation.FilterControl.Samples)
                 .map(
@@ -306,26 +407,49 @@ final class AutomationClientSmoke {
             Screenshot.grab(mc.gameDirectory, "automation-filter-whitelist.png",
                 mc.getMainRenderTarget(), m -> {
                 });
-            var drawer = automationBounds(screen);
-            if (!screen.mouseClicked(
-                drawer.x() + AutomationLayout.EDITOR_X + 10,
-                drawer.y() + AutomationLayout.EDITOR_Y
-                    + AutomationLayout.EDITOR_PADDING + 5,
-                0))
-                throw new AssertionError(
-                    "Header-free mode toggle accepts clicks");
+            var popup = screen.addonBounds().orElseThrow();
+            checkEditorKeys(screen);
+            checkHeldEditorKeys(screen, a.addon(0, 1));
+            if (!screen.mouseClicked(popup.x() + 12, popup.y() + 31, 0))
+                throw new AssertionError("Mode toggle accepts clicks");
             stage++;
             return false;
         }
         if (stage == 12) {
-            var provider = a.filter(0, 0).getCapability(
+            var provider = a.addon(0, 1).getCapability(
                 zone.moddev.mc.lib.api.automation.AddonCapabilities.FILTER);
-            if (!provider.configuration(a.filter(0, 0)).getBoolean("deny"))
+            if (!provider.configuration(a.addon(0, 1)).getBoolean("deny"))
                 throw new AssertionError(
                     "Mode toggle changes whitelist to blacklist without collapsing editor");
             Screenshot.grab(mc.gameDirectory, "automation-filter-blacklist.png",
                 mc.getMainRenderTarget(), m -> {
                 });
+            var popup = screen.addonBounds().orElseThrow();
+            screen.mouseClicked(popup.right() - 22, popup.y() + 11, 0);
+            // Exercise the same live session before the collapse reply arrives.
+            // Intercept the local exit so the smoke can still verify that
+            // reply.
+            var probe = new MachineScreen(menu, mc.player.getInventory(),
+                screen.getTitle()) {
+                boolean closed;
+
+                @Override
+                public void onClose() {
+                    closed = true;
+                }
+            };
+            probe.init(mc, screen.width, screen.height);
+            if (!a.pending() || probe.addonBounds().isEmpty()
+                || !probe.keyPressed(256, 0, 0) || !probe.closed)
+                throw new AssertionError(
+                    "Escape exits while an add-on close is pending");
+            stage++;
+            return false;
+        }
+        if (stage == 13) {
+            if (!a.open() || a.selected() != 0 || a.editor() != -1
+                || screen.addonBounds().isPresent())
+                throw new AssertionError("Back only closes the filter dialog");
             a.send("close", 0, -1, "", 0, "");
             stage++;
             return false;

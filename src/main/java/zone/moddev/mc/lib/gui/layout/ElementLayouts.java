@@ -25,8 +25,14 @@ public final class ElementLayouts {
 
     public static int[] stack(List<? extends Element> children, int gap,
         TextMeasure text) {
-        int w = 0, h = Math.max(0, children.size() - 1) * gap;
+        int w = 0, h = 0;
+        boolean first = true;
         for (var child : children) {
+            if (child.collapsed(text))
+                continue;
+            if (!first)
+                h += gap;
+            first = false;
             var size = size(child, text);
             w = Math.max(w, size[0]);
             h += size[1];
@@ -36,8 +42,14 @@ public final class ElementLayouts {
 
     public static int[] row(List<? extends Element> children, int gap,
         TextMeasure text) {
-        int w = Math.max(0, children.size() - 1) * gap, h = 0;
+        int w = 0, h = 0;
+        boolean first = true;
         for (var child : children) {
+            if (child.collapsed(text))
+                continue;
+            if (!first)
+                w += gap;
+            first = false;
             var size = size(child, text);
             w += size[0];
             h = Math.max(h, size[1]);
@@ -57,11 +69,19 @@ public final class ElementLayouts {
         TextMeasure text) {
         var result = new IdentityHashMap<Element, Rect>();
         int y = bounds.y();
+        boolean first = true;
         for (var child : children) {
+            if (child.collapsed(text)) {
+                result.put(child, new Rect(bounds.x(), y, 0, 0));
+                continue;
+            }
+            if (!first)
+                y += gap;
+            first = false;
             var size = size(child, text);
             result.put(child, new Rect(bounds.x(), y,
                 child.stretchX() ? bounds.width() : size[0], size[1]));
-            y += size[1] + gap;
+            y += size[1];
         }
         return result;
     }

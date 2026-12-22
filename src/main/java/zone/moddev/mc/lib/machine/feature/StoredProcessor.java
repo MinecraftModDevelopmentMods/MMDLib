@@ -65,8 +65,13 @@ public abstract class StoredProcessor implements Processor<CompoundTag>,
         return result == ProcessState.RUNNING;
     }
 
+    /** A completed step may still be waiting for its outputs to fit. */
+    protected boolean retryingCompletion() {
+        return false;
+    }
+
     private ProcessState processWithCost() {
-        if (operatingCost == 0)
+        if (operatingCost == 0 || retryingCompletion())
             return process(variables, machine, 1);
         var resources = machine.resources();
         try (var tx = resources.begin()) {

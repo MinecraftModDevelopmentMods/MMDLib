@@ -28,6 +28,7 @@ import zone.moddev.mc.companion.CompanionAddons;
 import zone.moddev.mc.companion.CompanionMod;
 import zone.moddev.mc.companion.ProcessorEntity;
 import zone.moddev.mc.companion.RecoveryCapsuleItem;
+import zone.moddev.mc.lib.api.automation.AutomationGroupMigration;
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
 import zone.moddev.mc.lib.api.automation.AutomationTransfers;
 import zone.moddev.mc.lib.api.automation.ResourceGroup;
@@ -172,6 +173,106 @@ public final class AutomationRecoveryTests {
                 && a.mode(ResourceType.ITEMS, "output", 0,
                     Direction.NORTH) == IoMode.OUTPUT,
             "Indexed membership preserves independent modes and notifies menu revision");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void retiredGroupReuseKeepsOverflowForBreak(
+        GameTestHelper h) {
+        var machine = place(h);
+        var a = machine.automation;
+        var registries = h.getLevel().registryAccess();
+        var id = a.group(0).id();
+        var puller = CompanionAddons.PULLER.get();
+        var filter = CompanionAddons.ITEM_FILTER.get();
+        a.slots().setStackInSlot(0, new ItemStack(puller));
+        a.slots().setStackInSlot(AutomationInventory.COLUMNS,
+            new ItemStack(filter));
+        a.transferState(id, 0).put("item",
+            new ItemStack(Items.DIAMOND, 3).save(registries));
+        var root = new CompoundTag();
+        var saved = a.save(registries);
+        root.put("automation", saved);
+        var full = saved.getCompound("groups").getCompound(id).copy();
+        var contents = full.getList("contents", Tag.TAG_COMPOUND);
+        for (int i = 0; i < AutomationInventory.COLUMNS; i++) {
+            contents.set(i, new ItemStack(Items.STONE).save(registries));
+            contents.set(i + AutomationInventory.COLUMNS, new CompoundTag());
+        }
+        saved.getCompound("groups").put("full", full);
+        var merged = AutomationGroupMigration.merge(root, "full", id);
+        a.load(merged.getCompound("automation"), registries);
+        a.load(a.save(registries), registries);
+        require(
+            a.addon(0, 0).isEmpty() && a.filter(0, 0).isEmpty()
+                && a.existingTransferState(id, 0) == null,
+            "Reusing the same item group must not reactivate retired modules or cargo");
+        a.transferState(id, 0).put("item",
+            new ItemStack(Items.COAL, 2).save(registries));
+        a.load(a.save(registries), registries);
+        a.dropAll(payload -> {
+            throw new AssertionError("Unexpected non-item recovery");
+        });
+        var drops = h.getLevel()
+            .getEntitiesOfClass(ItemEntity.class,
+                new AABB(machine.getBlockPos()).inflate(2))
+            .stream().map(ItemEntity::getItem).toList();
+        java.util.function.ToIntFunction<net.minecraft.world.item.Item> count = item -> drops
+            .stream().filter(stack -> stack.is(item))
+            .mapToInt(ItemStack::getCount).sum();
+        require(
+            count.applyAsInt(puller) == 1 && count.applyAsInt(filter) == 1
+                && count.applyAsInt(Items.DIAMOND) == 3
+                && count.applyAsInt(Items.COAL) == 2,
+            "The retired pair, its cargo and new cargo all drop exactly once");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void retypedColumnsKeepOldAndNewEscrowSeparate(
+        GameTestHelper h) {
+        var machine = place(h);
+        var a = machine.automation;
+        var registries = h.getLevel().registryAccess();
+        var tank = a.group(2).id();
+        var idle = a.transferState(tank, 0);
+        idle.putString("resource", ResourceType.ITEMS.id().toString());
+        idle.putInt("cursor", 4);
+        var old = a.transferState(tank, 1);
+        old.putString("resource", ResourceType.ITEMS.id().toString());
+        old.put("item", new ItemStack(Items.DIAMOND, 3).save(registries));
+        a.load(a.save(registries), registries);
+        require(
+            a.existingTransferState(tank, 0) == null
+                && a.existingTransferState(tank, 1) == null,
+            "Neither stale cursor nor old cargo can occupy a new fluid column");
+        var water = new FluidStack(Fluids.WATER, 750).save(registries);
+        var current = a.transferState(tank, 0);
+        require(
+            current.getString("resource")
+                .equals(ResourceType.FLUIDS.id().toString()),
+            "The reused column has the current resource type");
+        current.put("fluid", water);
+        // Simulate an older save made after pumping with a stale item cursor.
+        current.putString("resource", ResourceType.ITEMS.id().toString());
+        a.load(a.save(registries), registries);
+        var captured = new java.util.concurrent.atomic.AtomicReference<CompoundTag>();
+        a.dropAll(captured::set);
+        var resources = captured.get().getList("resources", Tag.TAG_COMPOUND);
+        var entry = resources.getCompound(0);
+        require(
+            resources.size() == 1
+                && entry.getString("type")
+                    .equals(ResourceType.FLUIDS.id().toString())
+                && water.equals(entry.getCompound("data").get("fluid")),
+            "New escrow is handed off as fluid");
+        int diamonds = h.getLevel()
+            .getEntitiesOfClass(ItemEntity.class,
+                new AABB(machine.getBlockPos()).inflate(2))
+            .stream().map(ItemEntity::getItem)
+            .filter(stack -> stack.is(Items.DIAMOND))
+            .mapToInt(ItemStack::getCount).sum();
+        require(diamonds == 3, "Old item cargo drops exactly once");
         h.succeed();
     }
 

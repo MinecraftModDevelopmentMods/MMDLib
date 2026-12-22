@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -51,7 +52,9 @@ public final class AutomationInventory {
     private final BitSet dirtyGroups = new BitSet();
     private long viewRevision, refund;
     private ServerLevel cacheLevel;
-    private final Map<BlockCapability<?, Direction>, EnumMap<Direction, BlockCapabilityCache<?, Direction>>> neighbours = new IdentityHashMap<>();
+    private record Neighbor(BlockPos pos, Direction side) {
+    }
+    private final Map<BlockCapability<?, Direction>, Map<Neighbor, BlockCapabilityCache<?, Direction>>> neighbours = new IdentityHashMap<>();
     private final long[] generation;
     private final long[] revision;
     private final List<ItemStack> recovery = new ArrayList<>();
@@ -62,6 +65,13 @@ public final class AutomationInventory {
 
     public AutomationInventory(BlockEntity owner,
         List<ResourceGroup<?>> groups) {
+        this(owner, groups, group -> {
+        });
+    }
+
+    /** Schedule host-specific neighbour updates after a side policy changes. */
+    public AutomationInventory(BlockEntity owner, List<ResourceGroup<?>> groups,
+        Consumer<ResourceGroup<?>> sideChanged) {
         // World-interaction machines can have no automatable resources.
         if (groups.size() > MAX_GROUPS)
             throw new IllegalArgumentException("Group count");
@@ -76,25 +86,28 @@ public final class AutomationInventory {
             if (ids.putIfAbsent(group.id(), i) != null)
                 throw new IllegalArgumentException("Duplicate group ID");
             for (int member : group.members())
-                if (!membership.add(
-                    group.type().id() + "/" + group.inventory() + "/" + member))
+                if (!membership.add(group.endpoint() + "/" + group.type().id()
+                    + "/" + group.inventory() + "/" + member))
                     throw new IllegalArgumentException(
                         "Overlapping resource membership: " + group.id());
             var indexed = members.computeIfAbsent(group.type(),
                 ignored -> new Int2ObjectOpenHashMap<>());
-            for (int member : group.members()) {
-                String key = group.type().id() + "/" + member;
-                if (indexed.containsKey(member)) {
-                    indexed.remove(member);
-                    ambiguous.add(key);
-                } else if (!ambiguous.contains(key))
-                    indexed.put(member, group);
-            }
+            if (group.endpoint().isEmpty())
+                for (int member : group.members()) {
+                    String key = group.type().id() + "/" + member;
+                    if (indexed.containsKey(member)) {
+                        indexed.remove(member);
+                        ambiguous.add(key);
+                    } else if (!ambiguous.contains(key))
+                        indexed.put(member, group);
+                }
+            group.bindOwner(owner);
             group.sides().onChange(() -> {
                 viewChanged();
                 if (owner.getLevel() != null)
-                    owner.getLevel()
-                        .invalidateCapabilities(owner.getBlockPos());
+                    owner.getLevel().invalidateCapabilities(
+                        group.origin(owner.getBlockPos()));
+                sideChanged.accept(group);
             });
         }
         var inventories = new LinkedHashMap<String, ItemStorage>();
@@ -173,6 +186,24 @@ public final class AutomationInventory {
         return ids.getOrDefault(id, -1);
     }
 
+    /** Prefer the clicked block, then the remembered group if it still fits. */
+    public int groupAt(BlockPos anchor, int preferred) {
+        int first = -1;
+        for (int i = 0; i < groups.size(); i++) {
+            if (!groups.get(i).origin(owner.getBlockPos()).equals(anchor))
+                continue;
+            if (i == preferred)
+                return i;
+            if (first < 0)
+                first = i;
+        }
+        if (first >= 0)
+            return first;
+        return preferred >= 0 && preferred < groups.size()
+            ? preferred
+            : groups.isEmpty() ? -1 : 0;
+    }
+
     public ItemInventories slots() {
         return slots;
     }
@@ -227,9 +258,14 @@ public final class AutomationInventory {
      * Per-owner caches follow neighbour removal, capability invalidation and
      * chunk reloads.
      */
-    @SuppressWarnings("unchecked")
     public <T> T neighbour(BlockCapability<T, Direction> capability,
         Direction side) {
+        return neighbour(capability, side, owner.getBlockPos());
+    }
+
+    @SuppressWarnings("unchecked")
+    public <T> T neighbour(BlockCapability<T, Direction> capability,
+        Direction side, BlockPos origin) {
         if (!(owner.getLevel() instanceof ServerLevel level)
             || owner.isRemoved())
             return null;
@@ -237,13 +273,20 @@ public final class AutomationInventory {
             neighbours.clear();
             cacheLevel = level;
         }
+        var target = origin.relative(side);
+        if (!level.hasChunkAt(target) || target.equals(owner.getBlockPos()))
+            return null;
+        for (var group : groups)
+            if (!group.endpoint().isEmpty()
+                && group.origin(owner.getBlockPos()).equals(target)
+                && group.available())
+                return null;
         var bySide = neighbours.computeIfAbsent(capability,
-            ignored -> new EnumMap<>(Direction.class));
+            ignored -> new java.util.HashMap<>());
         var cache = (BlockCapabilityCache<T, Direction>) bySide.computeIfAbsent(
-            side,
-            direction -> BlockCapabilityCache.create(capability, level,
-                owner.getBlockPos().relative(direction),
-                direction.getOpposite(),
+            new Neighbor(target.immutable(), side),
+            key -> BlockCapabilityCache.create(capability, level, key.pos(),
+                key.side().getOpposite(),
                 () -> !owner.isRemoved() && owner.getLevel() == level, () -> {
                 }));
         return cache.getCapability();
@@ -296,9 +339,9 @@ public final class AutomationInventory {
     public boolean filterSupported(int group, int column) {
         var stack = addon(group, column);
         var capability = stack.getCapability(AddonCapabilities.ADDON);
-        return capability != null
-            && capability.specification(stack).accepts(group(group))
-            && capability.specification(stack).filters();
+        return group(group).type().supportsFilters() && capability != null
+            && capability.accepts(stack, group(group))
+            && capability.supportsFilters(stack);
     }
 
     public boolean accepts(int slot, ItemStack stack) {
@@ -306,6 +349,8 @@ public final class AutomationInventory {
             || stack.isEmpty())
             return false;
         int group = slot / SLOTS_PER_GROUP, sub = slot % SLOTS_PER_GROUP;
+        if (!group(group).addonsEnabled())
+            return false;
         if (sub < COLUMNS)
             return acceptsAddon(group(group), slots, slot, stack);
         return filterSupported(group, sub - COLUMNS)
@@ -318,23 +363,57 @@ public final class AutomationInventory {
      */
     public static boolean acceptsAddon(ResourceGroup<?> group,
         IItemHandler contents, int slot, ItemStack stack) {
-        if (slot < 0 || slot >= contents.getSlots()
+        if (!group.addonsEnabled() || slot < 0 || slot >= contents.getSlots()
             || slot % SLOTS_PER_GROUP >= COLUMNS || stack.isEmpty())
             return false;
         var capability = stack.getCapability(AddonCapabilities.ADDON);
-        if (capability == null)
-            return false;
-        var spec = capability.specification(stack);
-        if (!spec.accepts(group))
+        if (capability == null || unsupportedFilter(group, stack)
+            || !capability.accepts(stack, group))
             return false;
         int base = slot - slot % SLOTS_PER_GROUP;
         for (int c = 0; c < COLUMNS; c++) {
             if (base + c == slot)
                 continue;
             var other = contents.getStackInSlot(base + c);
-            var provider = other.getCapability(AddonCapabilities.ADDON);
-            if (provider != null
-                && spec.conflictsWith(provider.specification(other)))
+            if (conflicts(stack, other))
+                return false;
+        }
+        return true;
+    }
+
+    private static boolean unsupportedFilter(ResourceGroup<?> group,
+        ItemStack stack) {
+        return !group.type().supportsFilters() && !stack.isEmpty()
+            && (stack.getCapability(
+                AddonCapabilities.ADDON) instanceof InventoryFilter
+                || stack.getCapability(AddonCapabilities.FILTER) != null);
+    }
+
+    private static boolean conflicts(ItemStack stack, ItemStack other) {
+        if (stack.isEmpty() || other.isEmpty())
+            return false;
+        var first = stack.getCapability(AddonCapabilities.TRANSFER);
+        var second = other.getCapability(AddonCapabilities.TRANSFER);
+        if (first == null || second == null || !first.conflictsWith(second))
+            return false;
+        var a = stack.getCapability(AddonCapabilities.ADDON);
+        var b = other.getCapability(AddonCapabilities.ADDON);
+        return a != null && b != null
+            && !(a.allowsParallel(stack) && b.allowsParallel(other));
+    }
+
+    /** Top-row filters constrain the entire group, including passive I/O. */
+    public boolean acceptsResource(int group, Object value) {
+        for (int c = 0; c < COLUMNS; c++) {
+            var stack = addon(group, c);
+            if (stack.isEmpty())
+                continue;
+            var provider = stack.getCapability(AddonCapabilities.ADDON);
+            if (provider != null && provider.accepts(stack, group(group))
+                && !provider.acceptsResource(stack, value,
+                    owner.getLevel() == null
+                        ? null
+                        : owner.getLevel().registryAccess()))
                 return false;
         }
         return true;
@@ -386,22 +465,31 @@ public final class AutomationInventory {
     public void revalidate() {
         for (int g = dirtyGroups.nextSetBit(0); g >= 0; g = dirtyGroups
             .nextSetBit(g + 1)) {
-            var claimed = new ArrayList<AddonSpec>();
+            var claimed = new ArrayList<ItemStack>();
             for (int c = 0; c < COLUMNS; c++) {
                 var stack = addon(g, c);
+                if ((!group(g).addonsEnabled()
+                    || unsupportedFilter(group(g), stack))
+                    && !stack.isEmpty()) {
+                    recovery.add(stack.copy());
+                    slots.setStackInSlot(addonSlot(g, c), ItemStack.EMPTY);
+                    // Clearing the parent already detached its filter. This
+                    // stack cannot claim a role.
+                    continue;
+                }
                 var provider = stack.getCapability(AddonCapabilities.ADDON);
-                if (provider != null) {
-                    var spec = provider.specification(stack);
-                    if (claimed.stream().anyMatch(spec::conflictsWith)) {
+                if (group(g).addonsEnabled() && provider != null) {
+                    if (claimed.stream().anyMatch(s -> conflicts(stack, s))) {
                         // Keep the first role after reload; recover duplicates
                         // and their attached
                         // filters.
                         recovery.add(stack.copy());
                         slots.setStackInSlot(addonSlot(g, c), ItemStack.EMPTY);
                     } else
-                        claimed.add(spec);
+                        claimed.add(stack);
                 }
-                if (!filter(g, c).isEmpty() && addon(g, c).isEmpty())
+                if (!filter(g, c).isEmpty() && (addon(g, c).isEmpty()
+                    || !group(g).type().supportsFilters()))
                     detach(g, c);
             }
             dirtyGroups.clear(g);
@@ -412,24 +500,45 @@ public final class AutomationInventory {
         long expectedRevision, String control, int entry, String value,
         ItemStack cursor, HolderLookup.Provider registries) {
         if (group < 0 || group >= groups.size() || column < 0
-            || column >= COLUMNS
-            || generation(group, column) != expectedGeneration
-            || revision(group, column) != expectedRevision
-            || !filterSupported(group, column))
+            || column >= COLUMNS)
             return false;
-        var original = filter(group, column);
-        var capability = original.getCapability(AddonCapabilities.FILTER);
-        if (capability == null
-            || !acceptsFilter(addon(group, column), original))
+        return editAddon(group,
+            filterSupported(group, column) ? COLUMNS + column : column,
+            expectedGeneration, expectedRevision, control, entry, value, cursor,
+            registries);
+    }
+
+    /**
+     * The local slot selects the exact parent or attachment, even if both
+     * provide editors.
+     */
+    public boolean editAddon(int group, int local, long expectedGeneration,
+        long expectedRevision, String control, int entry, String value,
+        ItemStack cursor, HolderLookup.Provider registries) {
+        if (group < 0 || group >= groups.size() || local < 0
+            || local >= SLOTS_PER_GROUP || entry < 0 || entry >= 256
+            || value.length() > 256 || control.length() > 64)
             return false;
-        var candidate = original.copy();
-        if (!capability.edit(candidate, control, entry, value, cursor.copy(),
-            registries))
+        int column = local % COLUMNS;
+        if (generation(group, column) != expectedGeneration
+            || revision(group, column) != expectedRevision)
+            return false;
+        int slot = group * SLOTS_PER_GROUP + local;
+        var original = slots.getStackInSlot(slot);
+        var provider = AddonCapabilities.configuration(original);
+        if (provider == null || !accepts(slot, original))
+            return false;
+        var candidate = ConfigurableAddon.editedCopy(provider, original,
+            control, entry, value, cursor, registries);
+        if (candidate.isEmpty() || !accepts(slot, candidate))
+            return false;
+        if (local < COLUMNS && !filter(group, column).isEmpty()
+            && !acceptsFilter(candidate, filter(group, column)))
             return false;
         // A config edit is not an identity replacement.
         loading = true;
         try {
-            slots.setStackInSlot(filterSlot(group, column), candidate);
+            slots.setStackInSlot(slot, candidate);
         } finally {
             loading = false;
         }
@@ -453,7 +562,7 @@ public final class AutomationInventory {
     public IoMode mode(ResourceType<?> type, String inventory, int member,
         net.minecraft.core.Direction side) {
         return groups.stream()
-            .filter(group -> group.type() == type
+            .filter(group -> group.endpoint().isEmpty() && group.type() == type
                 && group.inventory().equals(inventory)
                 && group.contains(member))
             .findFirst().map(group -> group.mode(side)).orElse(IoMode.DISABLED);
@@ -493,10 +602,14 @@ public final class AutomationInventory {
         try {
             recovery.clear();
             transfers = data.getCompound("transfers").copy();
+            unknown = data.getCompound("groups").copy();
+            for (var group : groups)
+                AutomationGroupMigration.isolateRecovery(unknown, transfers,
+                    group.id());
+            reconcileTransferTypes();
             refund = Math.max(0, data.getLong("refund"));
             for (int i = 0; i < slots.getSlots(); i++)
                 slots.setStackInSlot(i, ItemStack.EMPTY);
-            unknown = data.getCompound("groups").copy();
             for (int i = 0; i < groups.size(); i++) {
                 var group = groups.get(i);
                 if (!unknown.contains(group.id(), Tag.TAG_COMPOUND))
@@ -537,20 +650,40 @@ public final class AutomationInventory {
         revalidate();
     }
 
+    // A group ID can survive a change of resource type. Keep incompatible
+    // escrow for dropAll under keys that cannot name a live group/column.
+    private void reconcileTransferTypes() {
+        if (transfers.isEmpty())
+            return;
+        int next = 0;
+        for (var group : groups)
+            for (int column = 0; column < COLUMNS; column++) {
+                var state = existingTransferState(group.id(), column);
+                if (state == null)
+                    continue;
+                String key = group.id() + "/" + column;
+                String type = transferType(key, state);
+                if (!type.equals(state.getString("resource")))
+                    state.putString("resource", type);
+                if (type.equals(group.type().id().toString()))
+                    continue;
+                transfers.remove(key);
+                if (AutomationTransfers.recovery(type, state).isEmpty())
+                    continue;
+                while (transfers.contains("recovery_" + next))
+                    next++;
+                transfers.put("recovery_" + next++, state);
+            }
+    }
+
     private String transferType(String key, CompoundTag state) {
-        String type = state.getString("resource");
+        String type = AutomationTransfers.savedType(state);
         if (!type.isEmpty())
             return type;
         int slash = key.lastIndexOf('/');
         int group = slash < 0 ? -1 : index(key.substring(0, slash));
         if (group >= 0)
             return group(group).type().id().toString();
-        if (state.contains("fluid"))
-            return ResourceType.FLUIDS.id().toString();
-        if (state.contains("energy"))
-            return ResourceType.ENERGY.id().toString();
-        if (state.contains("item"))
-            return ResourceType.ITEMS.id().toString();
         return type;
     }
 

@@ -8,14 +8,20 @@ import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -34,6 +40,7 @@ import zone.moddev.mc.lib.gui.client.EntityDisplayRendering;
 import zone.moddev.mc.lib.gui.client.EntityPreviewPolicies;
 import zone.moddev.mc.lib.machine.definition.EntityDisplay;
 import zone.moddev.mc.lib.machine.definition.MachineDefinition;
+import zone.moddev.mc.lib.machine.definition.MachineExtension;
 import zone.moddev.mc.lib.machine.feature.PortableVariable;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 import zone.moddev.mc.lib.machine.neoforge.MachineContent;
@@ -50,7 +57,10 @@ public final class MachineEntityDisplays {
         PortableVariable<?>.Reader reader,
         Optional<EntitySnapshotPolicy<?>> policy) {
         static Binding of(MachineDefinition definition) {
-            var display = definition.behavior().entityDisplay();
+            return of(definition, definition.behavior().entityDisplay());
+        }
+
+        static Binding of(MachineDefinition definition, EntityDisplay display) {
             var processor = definition.processorSchemas()
                 .get(display.variable().processor());
             var reference = processor
@@ -96,27 +106,120 @@ public final class MachineEntityDisplays {
     @SubscribeEvent
     public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         for (var definition : MachineContent.definitions().values()) {
-            var entity = definition.behavior().entityDisplay();
-            var item = definition.behavior().itemDisplay();
-            if (entity != null && entity.block() || item != null)
+            var behavior = definition.behavior();
+            var layers = new ArrayList<Layer>();
+            addLayer(layers, definition, null, behavior.entityDisplay(),
+                behavior.itemDisplay());
+            for (var extension : behavior.extensions()) {
+                var view = extension.appearance();
+                addLayer(layers, definition, extension, view.entityDisplay(),
+                    view.itemDisplay());
+            }
+            if (!layers.isEmpty())
                 event.registerBlockEntityRenderer(
-                    MachineContent.entityType(definition.id()), context -> {
-                        var entityRenderer = entity != null && entity.block()
-                            ? new BlockDisplay(Binding.of(definition))
-                            : null;
-                        var itemRenderer = item == null
-                            ? null
-                            : new MachineItemDisplay(item);
-                        return (machine, partial, pose, buffers, light,
-                            overlay) -> {
-                            if (entityRenderer != null)
-                                entityRenderer.render(machine, partial, pose,
-                                    buffers, light, overlay);
-                            if (itemRenderer != null)
-                                itemRenderer.render(machine, partial, pose,
-                                    buffers, light, overlay);
-                        };
+                    MachineContent.entityType(definition.id()),
+                    context -> new BlockEntityRenderer<DefinedMachineEntity>() {
+                        @Override
+                        public boolean shouldRenderOffScreen(
+                            DefinedMachineEntity machine) {
+                            // Section compilation normally assigns every
+                            // display
+                            // to the controller's section alone.
+                            for (var layer : layers)
+                                if (outsideSection(machine.getBlockPos(),
+                                    layer.origin(machine)))
+                                    return true;
+                            return false;
+                        }
+
+                        @Override
+                        public boolean shouldRender(
+                            DefinedMachineEntity machine, Vec3 camera) {
+                            for (var layer : layers)
+                                if (inRange(layer.origin(machine), camera,
+                                    getViewDistance()))
+                                    return true;
+                            return false;
+                        }
+
+                        @Override
+                        public AABB getRenderBoundingBox(
+                            DefinedMachineEntity machine) {
+                            var bounds = new AABB(machine.getBlockPos());
+                            for (var layer : layers)
+                                bounds = bounds.minmax(
+                                    new AABB(layer.origin(machine)).inflate(2));
+                            return bounds;
+                        }
+                        @Override
+                        public void render(DefinedMachineEntity machine,
+                            float partial, PoseStack pose,
+                            MultiBufferSource buffers, int light, int overlay) {
+                            var camera = context
+                                .getBlockEntityRenderDispatcher().camera;
+                            for (var layer : layers)
+                                if (camera == null || inRange(
+                                    layer.origin(machine), camera.getPosition(),
+                                    getViewDistance()))
+                                    layer.draw(machine, partial, pose, buffers,
+                                        light, overlay);
+                        }
                     });
+        }
+    }
+
+    static boolean outsideSection(BlockPos controller, BlockPos display) {
+        return SectionPos.asLong(controller) != SectionPos.asLong(display);
+    }
+
+    static boolean inRange(BlockPos display, Vec3 camera, int distance) {
+        return Vec3.atCenterOf(display).closerThan(camera, distance);
+    }
+
+    private static void addLayer(List<Layer> layers,
+        MachineDefinition definition, MachineExtension extension,
+        EntityDisplay entity,
+        zone.moddev.mc.lib.machine.definition.ItemDisplay item) {
+        if (entity != null && entity.block() || item != null)
+            layers.add(new Layer(extension,
+                entity != null && entity.block()
+                    ? new BlockDisplay(Binding.of(definition, entity))
+                    : null,
+                item == null ? null : new MachineItemDisplay(item)));
+    }
+
+    private record Layer(MachineExtension extension, BlockDisplay entity,
+        MachineItemDisplay item) {
+        BlockPos origin(DefinedMachineEntity machine) {
+            return extension == null
+                ? machine.getBlockPos()
+                : machine.getBlockPos()
+                    .offset(extension.offset(machine.facing()));
+        }
+        void draw(DefinedMachineEntity machine, float partial, PoseStack pose,
+            MultiBufferSource buffers, int light, int overlay) {
+            var origin = origin(machine);
+            var facing = machine.facing();
+            pose.pushPose();
+            try {
+                if (extension != null) {
+                    if (!machine.hasExtension(extension.id()))
+                        return;
+                    facing = extension.facing(facing);
+                    var delta = origin.subtract(machine.getBlockPos());
+                    pose.translate(delta.getX(), delta.getY(), delta.getZ());
+                    light = LevelRenderer.getLightColor(machine.getLevel(),
+                        origin);
+                }
+                if (entity != null)
+                    entity.renderAt(machine, partial, pose, buffers, light,
+                        overlay, origin, facing);
+                if (item != null)
+                    item.renderAt(machine, partial, pose, buffers, light,
+                        overlay, origin, facing);
+            } finally {
+                pose.popPose();
+            }
         }
     }
 
@@ -169,8 +272,7 @@ public final class MachineEntityDisplays {
         }
     }
 
-    private static final class BlockDisplay
-        implements BlockEntityRenderer<DefinedMachineEntity> {
+    private static final class BlockDisplay {
         private final Binding binding;
         private final EntityPreviewCache<LivingEntity> cache;
 
@@ -179,8 +281,9 @@ public final class MachineEntityDisplays {
             cache = binding.cache();
         }
 
-        public void render(DefinedMachineEntity machine, float partialTick,
-            PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        void renderAt(DefinedMachineEntity machine, float partialTick,
+            PoseStack pose, MultiBufferSource buffers, int light, int overlay,
+            BlockPos origin, Direction facing) {
             var display = binding.display();
             if (!(display.variable()
                 .read(machine) instanceof EntitySnapshot snapshot))
@@ -188,11 +291,9 @@ public final class MachineEntityDisplays {
             var entity = cache.get(machine.getLevel(), snapshot);
             if (entity == null)
                 return;
-            var facing = machine.facing();
             var offset = display.offset(facing);
-            entity.setPos(machine.getBlockPos().getX() + offset.x,
-                machine.getBlockPos().getY() + offset.y,
-                machine.getBlockPos().getZ() + offset.z);
+            entity.setPos(origin.getX() + offset.x, origin.getY() + offset.y,
+                origin.getZ() + offset.z);
             pose.pushPose();
             try {
                 pose.translate(offset.x, offset.y, offset.z);

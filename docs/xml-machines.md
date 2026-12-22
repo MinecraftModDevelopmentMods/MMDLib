@@ -216,9 +216,10 @@ stops at WorkingArea's existing ±128 local-coordinate bounds. For example,
   world/entity queries.
 
 Traversal goes left to right, row by row, bottom layer first. Rear areas begin
-at their near row and move backward; other areas begin at `minForward`.
-Agri-Brain uses snake traversal for scanning and work particles, with unchanged row numbers for planting. Callers remain responsible for loaded chunks, world limits and
-permissions before acting. Entity enumeration is not implemented yet.
+at their near row and move backward. Other areas begin at `minForward`.
+For example, a planter can scan in a snake pattern and still use the same
+row numbers to select seeds. Check loaded chunks, world limits and
+permissions before acting.
 
 ### Migrating development upgrade inventories
 
@@ -902,19 +903,18 @@ display name independently of its stable `id`:
 ```xml
 <tank id="water" name="Water Catalyst" capacity="1000" role="manual"
       fluid="minecraft:water" automation="false"/>
-<slots id="input" name="Rock Selection" count="1" role="input" type="ghost"/>
+<slots id="input" name="Material Selection" count="1" role="input" type="ghost"/>
 <slots id="output" name="Products" count="4" role="output"/>
 ```
 
 Each group gets the translation key `<namespace>:<machine-path>.group.<group-id>`.
-For example, `industrial_overkill:rock_stew_factory.group.water` defaults to
+For example, `example:mixer.group.water` defaults to
 `Water Catalyst`. The generated low-priority `assets/<namespace>/lang/en_us.json`
-contains these defaults; authored language files/resource packs can override them.
-For another language, add the same key to that locale's file, for example
-`assets/industrial_overkill/lang/ro_ro.json`:
+contains these defaults. Language files in a mod or resource pack can override them.
+For example, add this entry to `assets/example/lang/ro_ro.json` for Romanian.
 
 ```json
-{"industrial_overkill:rock_stew_factory.group.water": "Catalizator de apă"}
+{"example:mixer.group.water": "Catalizator de apă"}
 ```
 
 Names remain translatable components, so the viewer's language selects the text.
@@ -1313,8 +1313,11 @@ JEI also labels ghost item inputs **Not consumed**, using the storage declaratio
 For a recipe type shared by several XML machines, this automatic label applies only
 to groups that are ghost inputs on every machine using that type.
 Ghost samples and reusable items/fluids appear faded in a separate group before
-the consumed ingredients: `[ghosts] : [inputs] → [outputs]`. The colon is omitted
-when there are no consumed ingredients. Samples are display-only in JEI, while
+the consumed ingredients in the default layout: `[ghosts] : [inputs] → [outputs]`.
+The colon is omitted when there are no consumed ingredients. Custom XML grids retain
+their own slot positions and sprites, with the same fading, fluid scale and tooltips.
+When a fluid tag contains both source and flowing variants, the grid shows the sources.
+Samples are display-only in JEI, while
 real reusable resources are catalysts and remain available in usage lookups.
 Fluid icons use a capacity rounded up to the next 1,000 mB: 250 mB fills one
 quarter of a bucket, 100 mB one tenth, and 1,250 mB uses a 2,000 mB scale. This
@@ -1440,6 +1443,235 @@ Custom processor actions and Boolean conditions are validated when loading the
 screen. Disabled buttons stay visible with tooltips and reject activation on both
 client and server. Omitting `enabled-when` leaves action availability in control.
 Buttons without a processor target continue to use ordinary callback routing.
+
+## Controller-owned extension blocks
+
+Use `<extensions>` for extra blocks that belong to one machine. MMDLib registers
+each block and generates its blockstate, model wrapper and mining tag. Inventory,
+processors and saved data stay on the controller. An extension has no block
+entity, standalone item or loot table.
+
+For example, a cabinet with an `exhibit/0` slot can display the contents one
+block above its controller. Put this section alongside the machine's own
+`<appearance>` and `<storage>`.
+
+```xml
+<extensions>
+  <extension id="case" offset="0 1 0" sound="glass">
+    <appearance model="example:block/glass_case">
+      <item-display mode="pedestal" slot="exhibit/0"/>
+    </appearance>
+    <shapes>
+      <shape bounds="1 0 1 15 14 15"/>
+    </shapes>
+  </extension>
+  <extension id="clearance" offset="0 2 0" collision="false"
+             required-for-processing="true">
+    <appearance invisible="true"/>
+  </extension>
+</extensions>
+```
+
+For `example:cabinet` the first block becomes `example:cabinet_case`. To keep
+the ID of an existing block, supply `block="example:old_case"` and remove its
+previous registration. Use the machine's namespace. Each local ID and registered
+block ID must be unique within its respective scope.
+
+Offsets are integer block coordinates relative to the north-facing controller.
+Positive X points right, positive Y up and positive Z toward the back.
+The offset, shapes, model and displays rotate together. Set `rotate="false"`
+for a fixed world offset and orientation. MMDLib rejects a zero offset or
+overlaps in any allowed facing.
+
+| Attribute | Default | Effect |
+|---|---|---|
+| `collision` | `true` | Set to `false` to keep the selection outline while allowing passage. |
+| `interaction` | `controller` | Forward right-clicks and wrench actions. Use `none` to disable forwarding. |
+| `break` | `controller` | Player mining breaks the controller through its ordinary break path. Use `extension` to break only this part. |
+| `pick-block` | `controller` | Pick the machine item. Use `none` to return no item. |
+| `required-for-placement` | `true` | Block placement when the cell is unavailable. An optional part can be skipped. |
+| `required-for-processing` | `false` | Set to `true` to pause processing whenever this part is absent. |
+| `auto-repair` | `true` | Restore a missing part when its cell is free, including after loading an older save. |
+| `hardness` | Controller hardness | Override the extension's breaking strength. |
+| `sound` | `stone` | Choose `stone`, `metal`, `wood`, `glass` or `wool`. |
+
+Use the same appearance declarations as on the controller. The extension
+defaults to the `model` preset. It also supports `cube-front`, conditional
+`<part>` and `<face-overlay>` elements, and `<face-texture>` on a cube.
+These conditions use the controller's synchronized values even across distant
+render sections. If the client stops tracking the controller, the extension
+uses the default values until tracking resumes.
+An invisible base can still carry displays. Shapes use 0–16 coordinates,
+default to a full block and accept processor conditions. An unconditional
+extension shape may omit `id` and `when`.
+
+Each appearance can have one `<item-display>` and one `<entity-display>`.
+Their origins are local to the extension. Slot references and synchronized
+processor variables resolve on the controller. Extension entity displays
+default to `item="false"` and only render in the world. The controller's
+own appearance controls its item model.
+
+The MMD Wrench resolves pickup, rotation and settings through the controller.
+Unpacking checks the saved orientation. Repair only fills empty, loaded cells.
+Operations never force adjacent chunks to load. A cross-chunk part checks
+for an orphaned block when its controller's chunk is available again.
+
+On a `DefinedMachineEntity`, call `hasExtension("case")` for presence or
+`extensionStatus("case")` for the detailed state described below.
+An unknown ID raises an error. `extensionsReady()` checks only parts marked
+`required-for-processing="true"`. By default only the controller exposes automation.
+
+### Automation ports on a controller or extension
+
+Put an `<automation>` element directly inside the machine or any extension,
+including members of atomic groups. Each port references a controller resource
+group. No storage or block entity is created in the extension.
+
+For a machine with item groups `cargo` and `extra`, a tank group `water` and
+energy storage, these declarations give the controller an output and the
+hopper two item inputs, a conditional water inlet and a power connection.
+
+```xml
+<automation>
+  <port group="cargo" sides="front" mode="output"/>
+</automation>
+<extensions>
+  <extension id="hopper" offset="0 1 0">
+    <appearance model="minecraft:block/iron_block"/>
+    <automation>
+      <port group="cargo" sides="top left" mode="input"/>
+      <port group="extra" sides="top" mode="input"
+            configurable="false" addons="false"/>
+      <port group="water" sides="top" mode="input"
+            when="$energy.energy.stored &gt; 0"/>
+      <port group="energy" sides="back" unsided="true"/>
+    </automation>
+  </extension>
+</extensions>
+```
+
+Omit the controller's automation section to keep its existing built-in
+groups. An explicit section exposes only the listed groups. Use
+`<automation/>` to close the controller completely. Extensions start closed.
+
+| Port attribute | Meaning |
+| --- | --- |
+| `group` | Required automation group ID. Use `energy` for the power buffer. Declare a group once per block. Manual slots and ghost groups stay private. |
+| `sides` | Space-separated `front back left right top bottom`, `horizontal` or `all` (default). Faces follow the part's orientation. A non-rotating part faces north. |
+| `mode` | Defaults to the group's permissions. `input`, `output` and `both` can only narrow those permissions. |
+| `configurable` | Defaults to true. False fixes all face modes to the XML values. |
+| `addons` | Defaults to true. False disables the add-on and filter slots for this port. |
+| `unsided` | Defaults to false. True permits queries without a direction using the declared mode, independently of player face settings. |
+| `when` | Boolean visual expression, true by default. The part must also be present. |
+
+When several groups share a face, item slots and fluid tanks appear in port
+declaration order, then member order. Handlers expose only the selected
+members. Their storage admission rules still apply. Closing a port disables
+access through cached views. Consumers should re-query on capability
+invalidation.
+
+The side drawer selects the clicked block when possible. Use its top arrows
+to change blocks, then select a group by colour. Each block and group keeps
+its own side settings, add-ons and filters. A direct filter covers the entire
+port, including passive access. A module filter covers just its pusher or
+puller. Modules target neighbours of their own block. Inactive ports remain
+selectable for add-on recovery.
+
+Keep extension and group IDs stable across updates. Settings, add-ons and
+pending transfers belong to the controller and survive packaging. Wrench
+copy and paste carry settings only and validate the target's face policy.
+
+#### Adding a resource type
+
+Register a `ResourceType<T>` and a `MachinePortAdapters.Adapter<T>` through
+`MachinePortAdapters.register` on both sides before machine XML loads.
+The adapter supplies its sided NeoForge block capability. Its `groups`
+method returns deterministic resource group descriptions for supported
+machines and an empty list for others. Give each custom group a unique ID.
+Expose it explicitly, for example `<port group="gas" sides="back"/>`.
+
+The mod owns the storage. In `view`, resolve it using `group.sourceId()` and
+expose only `group.members()`. Read the supplied live mode on every operation,
+including simulation, and apply the supplied filter in both directions.
+Treat a disabled view as inaccessible. In `combine`, keep member addresses
+stable if an earlier child becomes unavailable. Register an
+`AutomationTransfers.Transport<T>` separately for pushers and pullers.
+Pipe routing and rendering remain the transport mod's responsibility.
+
+### Conditional extensions and atomic groups
+
+Use `when` on an extension to reserve a physical cell only while a machine
+input requests it. For example, a powered vent can share a machine with
+a two-block mast requested by a separate processor flag.
+
+```xml
+<extensions>
+  <extension id="vent" offset="0 1 0"
+             when="$energy.energy.stored &gt; 0"
+             required-for-processing="true">
+    <appearance model="example:block/vent"/>
+  </extension>
+  <group id="mast" atomic="true" when="$processors.control.mast_installed">
+    <extension id="shaft" offset="1 0 0">
+      <appearance model="example:block/shaft"/>
+    </extension>
+    <extension id="cap" offset="1 1 0">
+      <appearance model="example:block/cap"/>
+    </extension>
+  </group>
+</extensions>
+```
+
+The example assumes energy storage named `energy` and a visual boolean
+`mast_installed` on the `control` processor. Use the same typed inputs as
+appearance conditions. Activation cannot read `$extensions.*`. For a required
+part, use a request flag or a resource level instead of processor `running`
+or `status`, which would make processing depend on its own output.
+
+A group is atomic by default. Give the group one shared `when`. Every cell
+must be available before installation, and a failed placement rolls back the
+group. A broken group retracts its remaining owned blocks if it cannot be
+repaired. With `atomic="false"`, each part can be placed independently and
+its optional `when` must hold together with the group's condition.
+Members inherit `required-for-placement`, `required-for-processing` and
+`auto-repair` from the group. One placement-required member makes the entire
+atomic group mandatory at placement. Use each part's ID for status queries.
+
+Input changes schedule a server update. Retraction removes only matching
+owned blocks. Activation waits for empty cells and checks entity collision.
+Neighbor changes trigger another attempt, with a periodic retry for blocked
+cells and unloaded chunks. Unrelated blocks, fluids and replaceable plants
+are left intact. An upgrade can remain installed while its extension waits.
+With `auto-repair="false"`, an initial activation still waits for space, but
+a broken part stays missing until the condition turns off and on again.
+An intact sibling retracted by the controller can return with the group
+when an obstruction clears, even if that sibling disables auto-repair.
+
+Fresh placement checks the new controller's inputs. Rotation uses the current
+requests. Unpacking checks the saved inputs and facing before exposing any
+inventory to the world. Obstruction of a required cell leaves the package
+intact. An inactive part imposes no placement or processing requirement.
+
+| Status | Meaning |
+|---|---|
+| `INACTIVE` | The condition is false. |
+| `PRESENT` | The requested block is installed with the expected orientation. |
+| `MISSING` | The cell is clear. A sibling in the same group may still be blocked. |
+| `BLOCKED` | Another block occupies the cell or the position is outside world limits. |
+| `OBSTRUCTED` | An entity prevents placement. |
+| `UNLOADED` | The target chunk is unavailable. |
+
+Appearance conditions and screen button `enabled-when` expressions can read
+`$extensions.vent.status` (uppercase text), `.active`, `.present`,
+`.blocked` and `.ready`. Blocked includes both `BLOCKED` and `OBSTRUCTED`.
+A part is ready when inactive or present. The aggregate `$extensions.ready`
+checks all processing-required parts. For a warning light on the controller,
+put this inside its appearance.
+
+```xml
+<part id="warning" model="example:block/warning"
+      when="$extensions.vent.blocked"/>
+```
 
 ## Physical shapes and portable machines
 
@@ -1602,6 +1834,37 @@ increasing toward the viewer's right and y upward. Width and height are in (0, 1
 All four default to 0.5. The display follows horizontal machine facing and uses
 the lighting outside that face. It renders one native item GUI model flattened
 just outside the face, over the normal/conditional texture, without a count label.
+
+Use `mode="overlay"` for this front-face display. It is the default. Set
+`emissive="true"` for a fully illuminated item, for example behind a lit grate.
+
+To display an inventory item directly, replace `variable` with `slot`. Use the
+exact ID of a real `<slot>` or a zero-based member ID such as `exhibit/0` for a
+`<slots>` declaration. Either source works with either mode. A slot display
+requires no processor. Tracking clients receive a one-item copy with components.
+Emptying the slot clears the preview. Only use this for public display items.
+
+For a pedestal, the following machine fragments place the model above the block.
+
+```xml
+<appearance preset="model" model="example:block/pedestal">
+  <item-display mode="pedestal" slot="exhibit/0"
+                x="0.5" y="1.25" z="0.5" width="0.38" height="0.38"
+                bob="0.08" bob-ticks="80" spin-ticks="160"/>
+</appearance>
+<storage>
+  <items id="items">
+    <slots id="exhibit" count="1" role="storage" limit="1"/>
+  </items>
+</storage>
+```
+
+Pedestal mode draws the native fixed model, centered at (0.5, 1.25, 0.5) by
+default. `x` runs to the viewer's right and `z` runs from front to back, both
+in 0..1. `y` is measured from the base in 0..2. The model stays upright.
+`bob` is the maximum vertical offset in blocks (0..0.5). `bob-ticks` sets
+the period, defaulting to 80. `spin-ticks` sets the duration of a full turn.
+Both animations are off by default. Rendering never moves or consumes items.
 
 One `<item-display>` is supported inside `<appearance>`. It follows normal machine
 XML inheritance: children override supplied attributes and inherit the rest. It can
@@ -1974,6 +2237,13 @@ the library's single NeoForge capability registration. Do not separately registe
 another energy capability or save a second copy. A subclass backed by another
 storage must implement the buffer's transactional checkpoint, consumption,
 telemetry and serialization contracts consistently.
+
+Paid transfers call `holdTransferCost` and settle the returned charge once.
+The default implementation uses the store's `stored()`, `capacity()`, `reserve`
+and `refund` methods. During a hold, `balance()` includes the reserved FE so
+conditions see the committed balance. An adapter with its own reservation
+system can override `holdTransferCost` and `balance`. Return null on refusal.
+Settlement returns any unused FE the store could not take back.
 
 `energyMode(side)` adds live restrictions to ordinary side configuration; null
 means unsided access. Cached views query it on every transfer, so temporary

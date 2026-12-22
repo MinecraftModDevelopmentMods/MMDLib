@@ -1,0 +1,9 @@
+<machine xmlns="https://moddev.zone/mmdlib/machine" version="1"
+         extends="mmdlib_companion:test/upgraded_fluid_still" name="Oriented Still">
+  <block facing="north east" placement-facing="toward-player"/>
+  <extensions>
+    <extension id="panel" offset="0 0 -1">
+      <appearance invisible="true"/>
+    </extension>
+  </extensions>
+</machine>

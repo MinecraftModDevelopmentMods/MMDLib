@@ -15,8 +15,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
-import zone.moddev.mc.lib.api.automation.AddonCapabilities;
-import zone.moddev.mc.lib.api.automation.FilterControl;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
 import zone.moddev.mc.lib.gui.layout.AutomationLayout;
 import zone.moddev.mc.lib.gui.layout.GroupHighlights;
@@ -42,17 +40,19 @@ public final class SideConfigDrawer extends Drawer {
     private final AutomationMenu model;
     private final Minecraft mc = Minecraft.getInstance();
     private final FaceConfigRenderer faces = new FaceConfigRenderer();
-    private int verticalOffset, editorScroll, keyboardGroup;
-    private final ColourButtonBar<Integer> colourBar;
-    private final List<Integer> displayOrder;
+    private int verticalOffset, keyboardGroup;
+    private ColourButtonBar<Integer> colourBar;
+    private final List<Integer> allOrder;
+    private List<Integer> displayOrder;
+    private final List<String> endpoints;
+    private final int header;
+    private String current;
+    private Rect blockSelector;
     private final Map<String, List<zone.moddev.mc.lib.gui.model.Element>> groupHighlights;
     private final Map<Element, Integer> groupColours = new IdentityHashMap<>();
-    private String editorKey = "";
-    private FilterControl root;
-    private ElementFragment editor;
     private Component tooltip;
     private List<Component> faceTooltip = List.of();
-    private Rect body, tab, selector, editorArea;
+    private Rect body, tab, selector;
     private int lastSelected = -1;
 
     public SideConfigDrawer(MachineScreen screen,
@@ -78,10 +78,27 @@ public final class SideConfigDrawer extends Drawer {
                 .filter(indices::containsKey).findFirst()
                 .ifPresent(id -> groupColours.put(element,
                     groups.get(indices.get(id)).colour()));
-        displayOrder = GroupOrder.of(definitionModel,
+        allOrder = GroupOrder.of(definitionModel,
             associations.stream().map(ElementGroup::id).toList(),
             element -> element.associatedGroups(definitionModel, associations))
             .stream().map(indices::get).toList();
+        endpoints = groups.stream().map(group -> group.endpoint()).distinct()
+            .toList();
+        header = endpoints.size() == 1 && endpoints.getFirst().isEmpty()
+            ? 0
+            : 17;
+        syncEndpoint();
+    }
+
+    private void syncEndpoint() {
+        var groups = model.inventory.groups();
+        String endpoint = groups.get(model.selected()).endpoint();
+        if (endpoint.equals(current))
+            return;
+        current = endpoint;
+        verticalOffset = 0;
+        displayOrder = allOrder.stream()
+            .filter(i -> groups.get(i).endpoint().equals(endpoint)).toList();
         colourBar = new ColourButtonBar<>(
             displayOrder.stream()
                 .map(index -> new ColourButtonBar.Entry<>(index,
@@ -113,58 +130,61 @@ public final class SideConfigDrawer extends Drawer {
     }
 
     private Rect face(int index) {
-        return AutomationLayout.face(index).offset(body.x(), body.y());
+        return AutomationLayout.face(index).offset(body.x(), body.y() + header);
     }
 
-    private Rect filterToggle(int column) {
-        return model.inventoryView(model.selected()).filterToggleBounds(column)
-            .offset(body.x(), body.y());
+    private Rect configButton(int local) {
+        if (local < COLUMNS)
+            return AddonDialog.buttonBelow(module(local));
+        return model.inventoryView(model.selected())
+            .filterToggleBounds(local - COLUMNS)
+            .offset(body.x(), body.y() + header);
     }
 
     private Rect module(int column) {
         return model.inventoryView(model.selected()).drawerSlotBounds(column)
-            .offset(body.x(), body.y());
+            .offset(body.x(), body.y() + header);
     }
 
     private Rect filter(int column) {
         return model.inventoryView(model.selected())
-            .drawerSlotBounds(COLUMNS + column).offset(body.x(), body.y());
+            .drawerSlotBounds(COLUMNS + column)
+            .offset(body.x(), body.y() + header);
     }
 
     private int count() {
-        return model.inventory.groups().size();
+        return displayOrder.size();
     }
 
     public void layout() {
+        syncEndpoint();
         Rect panel = panel();
         tab = super.tabBounds();
-        syncEditor();
         boolean hasFilterSlot = false, hasFilter = false;
         for (int c = 0; c < COLUMNS; c++) {
             boolean visible = model.slotVisible(model.selected(), COLUMNS + c);
             hasFilterSlot |= visible;
-            hasFilter |= visible
-                && !model.filter(model.selected(), c).isEmpty();
+            hasFilter |= visible && model.button(COLUMNS + c) != null;
         }
         int contentHeight = model.addonsEnabled()
             ? model.inventoryView(model.selected()).contentHeight(hasFilterSlot,
                 hasFilter)
             : AutomationLayout.face(RelativeFace.BOTTOM.ordinal()).bottom()
                 + AutomationLayout.PADDING;
-        int baseHeight = Math.max(contentHeight,
+        if (model.addonsEnabled())
+            for (int c = 0; c < COLUMNS; c++)
+                if (model.button(c) != null)
+                    contentHeight = Math.max(contentHeight,
+                        model.inventoryView(model.selected())
+                            .drawerSlotBounds(c).bottom() + 16);
+        int baseHeight = Math.max(contentHeight + header,
             16 + Math.min(count(), AutomationLayout.SELECTOR_LIMIT)
                 * AutomationLayout.SELECTOR_PITCH);
-        boolean editing = model.open() && model.editor() >= 0;
-        int editorHeight = (editor == null ? 18 : editor.height())
-            + (2 * AutomationLayout.EDITOR_PADDING);
-        int desiredHeight = editing
-            ? Math.max(baseHeight,
-                AutomationLayout.EDITOR_Y + editorHeight
-                    + AutomationLayout.PADDING)
-            : baseHeight;
-        body = contentBounds(WIDTH, desiredHeight,
+        body = contentBounds(WIDTH, baseHeight,
             SideDrawerLayout.HeightLimit.SCREEN);
-        model.position(body.x() - panel.x(), body.y() - panel.y());
+        blockSelector = new Rect(body.x() + AutomationLayout.EDITOR_X,
+            body.y() + 4, WIDTH - AutomationLayout.EDITOR_X - 4, 13);
+        model.position(body.x() - panel.x(), body.y() + header - panel.y());
         syncSlots();
         int shown = Math.max(1,
             Math.min(Math.min(count(), AutomationLayout.SELECTOR_LIMIT),
@@ -185,32 +205,6 @@ public final class SideConfigDrawer extends Drawer {
         }
         verticalOffset = Math.clamp(verticalOffset, 0,
             Math.max(0, count() - shown));
-        editorArea = editing && body.height() > AutomationLayout.EDITOR_Y
-            + AutomationLayout.PADDING
-                ? new Rect(body.x() + AutomationLayout.EDITOR_X,
-                    body.y() + AutomationLayout.EDITOR_Y,
-                    WIDTH - AutomationLayout.EDITOR_X
-                        - AutomationLayout.PADDING,
-                    Math.min(editorHeight,
-                        body.height() - AutomationLayout.EDITOR_Y
-                            - AutomationLayout.PADDING))
-                : null;
-        if (editor != null) {
-            if (editorArea == null)
-                editor.place(0, 0, new Rect(0, 0, 0, 0));
-            else {
-                int viewport = Math.max(0,
-                    editorArea.height() - 2 * AutomationLayout.EDITOR_PADDING);
-                editorScroll = Math.clamp(editorScroll, 0,
-                    Math.max(0, editor.height() - viewport));
-                editor.place(editorArea.x() + 6,
-                    editorArea.y() + AutomationLayout.EDITOR_PADDING
-                        - editorScroll,
-                    new Rect(editorArea.x() + 4,
-                        editorArea.y() + AutomationLayout.EDITOR_PADDING,
-                        editorArea.width() - 8, viewport));
-            }
-        }
     }
 
     private void syncSlots() {
@@ -272,90 +266,7 @@ public final class SideConfigDrawer extends Drawer {
                 });
             slotGroup = group;
         }
-        slotFragment.place(body.x(), body.y(), body);
-    }
-
-    private void syncEditor() {
-        int c = model.editor(), g = model.selected();
-        var stack = c < 0 ? ItemStack.EMPTY : model.filter(g, c);
-        var provider = stack.getCapability(AddonCapabilities.FILTER);
-        String key = !model.open() || provider == null
-            ? ""
-            : g + "/" + c + "/" + model.generation(g, c) + "/"
-                + provider.editorType(stack) + "/" + model.revision(g, c);
-        if (key.equals(editorKey))
-            return;
-        boolean sameAttachment = !key.isEmpty() && !editorKey.isEmpty()
-            && key.substring(0, key.lastIndexOf('/'))
-                .equals(editorKey.substring(0, editorKey.lastIndexOf('/')));
-        if (sameAttachment && root != null) {
-            try {
-                if (root.equals(provider.controls(stack))) {
-                    editorKey = key;
-                    return;
-                }
-            } catch (RuntimeException invalid) {
-                /* Rebuild below to display the unavailable state. */
-            }
-        }
-        if (!sameAttachment)
-            editorScroll = 0;
-        if (editor != null)
-            editor.removed();
-        editor = null;
-        editorKey = key;
-        root = null;
-        if (key.isEmpty())
-            return;
-        try {
-            root = provider.controls(stack);
-            var controls = FilterControl.flatten(root);
-            FilterEdits edits = (control, entry,
-                value) -> controls.stream()
-                    .anyMatch(candidate -> candidate == control) && entry >= 0
-                    && entry < 256 && value.length() <= 256
-                    && send("edit", g, c, control.id(), entry, value);
-            editor = new ElementFragment(root, WIDTH - 40,
-                new ElementFragment.Host() {
-                    public ResourceLocation screenId() {
-                        return screen.getMenu().bound.screen().id();
-                    }
-
-                    public Object value(
-                        zone.moddev.mc.lib.gui.model.Element element,
-                        boolean maximum) {
-                        return provider.configuration(model.filter(g, c))
-                            .copy();
-                    }
-
-                    public boolean pending(
-                        zone.moddev.mc.lib.gui.model.Element element) {
-                        return model.pending();
-                    }
-
-                    public void hoverChanged(
-                        zone.moddev.mc.lib.gui.model.Element element,
-                        boolean entered) {
-                        ElementHover.dispatch(screen.getMenu(), element,
-                            entered);
-                    }
-
-                    public ItemStack carried() {
-                        return screen.getMenu().getCarried().copy();
-                    }
-
-                    public <T> Optional<T> service(Class<T> type) {
-                        return type.isInstance(edits)
-                            ? Optional.of(type.cast(edits))
-                            : Optional.empty();
-                    }
-                });
-        } catch (RuntimeException invalid) {
-            root = null;
-            editor = null;
-            zone.moddev.mc.lib.MMDLib.LOGGER.warn("Invalid filter editor",
-                invalid);
-        }
+        slotFragment.place(body.x(), body.y() + header, body);
     }
 
     private void swatch(GuiGraphics g, Rect r, int group, int mx, int my) {
@@ -365,7 +276,9 @@ public final class SideConfigDrawer extends Drawer {
         int border = selected ? 2 : 1;
         g.fill(r.x() + border, r.y() + border, r.right() - border,
             r.bottom() - border,
-            0xff000000 | model.inventory.group(group).colour());
+            model.inventory.group(group).available()
+                ? 0xff000000 | model.inventory.group(group).colour()
+                : 0xff777777);
         if (r.contains(mx, my)) {
             tooltip = model.inventory.group(group).name();
             highlight(g, group);
@@ -386,6 +299,8 @@ public final class SideConfigDrawer extends Drawer {
         }
         if (!model.open())
             return;
+        if (header != 0)
+            drawBlockSelector(g, mx, my);
         g.fill(body.x() + AutomationLayout.SELECTOR_WIDTH, body.y() + 5,
             body.x() + AutomationLayout.SELECTOR_WIDTH + 1, body.bottom() - 5,
             0xff526788);
@@ -408,28 +323,22 @@ public final class SideConfigDrawer extends Drawer {
                 var f = filter(c);
                 g.fill(f.x() + 6, module(c).bottom(), f.x() + 7, f.y(),
                     0xff425878);
-                if (!model.filter(model.selected(), c).isEmpty()) {
-                    var toggle = filterToggle(c);
-                    boolean expanded = model.editor() == c;
-                    boolean hovered = toggle.contains(mx, my);
-                    g.fill(toggle.x(), toggle.y(), toggle.right(),
-                        toggle.bottom(), hovered ? 0xff7189aa : 0xff425878);
-                    g.renderOutline(toggle.x(), toggle.y(), toggle.width(),
-                        toggle.height(), hovered ? 0xffb4bac2 : 0xff858b94);
-                    arrow(g, new Rect(toggle.x() + (toggle.width() - 5) / 2,
-                        toggle.y() + 2, 5, 3), !expanded, true);
-                    if (hovered)
-                        tooltip = Component.translatable(expanded
-                            ? "screen.mmdlib.automation.collapse"
-                            : "screen.mmdlib.automation.filter");
-                }
             }
+        }
+        for (int local = 0; model.addonsEnabled()
+            && local < 2 * COLUMNS; local++) {
+            var button = model.button(local);
+            if (button == null)
+                continue;
+            var toggle = configButton(local);
+            AddonDialog.drawButton(g, toggle, mx, my, button.colour());
+            if (toggle.contains(mx, my))
+                tooltip = button.tooltip();
         }
         if (slotFragment != null)
             slotFragment.render(g, mx, my);
         if (model.open())
             highlight(g, model.selected());
-        drawEditor(g, mx, my);
     }
 
     private void highlight(GuiGraphics g, int group) {
@@ -439,11 +348,37 @@ public final class SideConfigDrawer extends Drawer {
                 ElementHighlight.emphasis(0xff000000 | selected.colour()));
     }
 
+    private void drawBlockSelector(GuiGraphics g, int mx, int my) {
+        var r = blockSelector;
+        boolean hover = r.contains(mx, my);
+        boolean multiple = endpoints.size() > 1;
+        var label = current.isEmpty()
+            ? Component.translatable("screen.mmdlib.automation.controller")
+            : Component.literal(current.replace('_', ' '));
+        boolean online = model.inventory.group(model.selected()).available();
+        g.fill(r.x(), r.y(), r.right(), r.bottom(),
+            hover && multiple ? 0xff526788 : 0xff354965);
+        if (multiple) {
+            arrow(g, new Rect(r.x() + 3, r.y() + 3, 4, 7), false, false);
+            arrow(g, new Rect(r.right() - 6, r.y() + 3, 4, 7), true, false);
+        }
+        g.drawCenteredString(mc.font,
+            mc.font.plainSubstrByWidth(label.getString(), r.width() - 16),
+            r.x() + r.width() / 2, r.y() + 3, online ? 0xffffff : 0xaaaaaa);
+        if (hover)
+            tooltip = online
+                ? label
+                : Component.translatable("screen.mmdlib.automation.inactive",
+                    label);
+    }
+
     private void drawFace(GuiGraphics g, int index, int mx, int my) {
         var r = face(index);
         var mode = model.mode(model.selected(), index);
         var relative = RelativeFace.values()[index];
-        boolean available = model.faceAvailable(model.selected(), index);
+        var group = model.inventory.group(model.selected());
+        boolean available = group.available()
+            && model.faceAvailable(model.selected(), index);
         if (!available) {
             FaceConfigRenderer.unavailable(g, r);
             if (r.contains(mx, my))
@@ -453,9 +388,15 @@ public final class SideConfigDrawer extends Drawer {
                     Component.translatable("screen.mmdlib.face.unavailable"));
             return;
         }
-        var neighbour = faces.render(g, r, screen.getMenu().blockEntity,
-            model.inventory.group(model.selected()).world(relative),
-            available && mode.canInsert(), available && mode.canExtract());
+        var host = screen.getMenu().blockEntity;
+        var pos = group.origin(host.getBlockPos())
+            .relative(group.world(relative));
+        var level = host.getLevel();
+        var neighbour = faces.draw(g, r,
+            level != null && level.hasChunkAt(pos)
+                ? level.getBlockState(pos)
+                : null,
+            mode.canInsert(), mode.canExtract());
         if (r.contains(mx, my))
             faceTooltip = List.of(
                 Component.translatable(
@@ -491,8 +432,8 @@ public final class SideConfigDrawer extends Drawer {
     public boolean restore(Selection selection) {
         if (pending())
             return false;
-        int group = model.inventory.index(selection.key());
-        if (!model.send("select", Math.max(0, group), -1, "", 0, ""))
+        int group = model.restoredGroup(selection.key());
+        if (!model.send("select", group, -1, "", 0, ""))
             return false;
         activated();
         return true;
@@ -502,14 +443,11 @@ public final class SideConfigDrawer extends Drawer {
         if (open() && !pending())
             activated();
         layout();
-        if (editor != null)
-            editor.tick();
         if (slotFragment != null)
             slotFragment.tick();
     }
 
     public void resized() {
-        closeEditorInput();
         if (slotFragment != null)
             slotFragment.cancelInteraction();
     }
@@ -525,39 +463,6 @@ public final class SideConfigDrawer extends Drawer {
                 g.fill(r.x() + d, r.y() + i, r.x() + d + 1, r.bottom() - i,
                     0xffeeeeee);
         }
-    }
-
-    private void drawEditor(GuiGraphics g, int mx, int my) {
-        if (editorArea == null
-            || editorArea.height() < (2 * AutomationLayout.EDITOR_PADDING))
-            return;
-        g.fill(editorArea.x(), editorArea.y(), editorArea.right(),
-            editorArea.bottom(), 0xff7189aa);
-        g.renderOutline(editorArea.x(), editorArea.y(), editorArea.width(),
-            editorArea.height(), 0xff526788);
-        if (editor == null) {
-            g.drawString(mc.font, "?", editorArea.x() + 6, editorArea.y() + 4,
-                0xffffff);
-            return;
-        }
-        int viewport = editorArea.height()
-            - (2 * AutomationLayout.EDITOR_PADDING);
-        if (editor.height() > viewport && viewport > 0) {
-            int track = viewport,
-                thumb = Math.max(6, track * viewport / editor.height());
-            int y = editorArea.y() + AutomationLayout.EDITOR_PADDING
-                + (track - thumb) * editorScroll
-                    / Math.max(1, editor.height() - viewport);
-            g.fill(editorArea.right() - 4,
-                editorArea.y() + AutomationLayout.EDITOR_PADDING,
-                editorArea.right() - 2, editorArea.bottom() - 4, 0xff526788);
-            g.fill(editorArea.right() - 4, y, editorArea.right() - 2, y + thumb,
-                0xffd2dfef);
-        }
-        editor.render(g, mx, my);
-        var lines = editor.tooltip(mx, my);
-        if (!lines.isEmpty())
-            faceTooltip = lines;
     }
 
     public void tooltip(GuiGraphics g, int mx, int my) {
@@ -578,8 +483,7 @@ public final class SideConfigDrawer extends Drawer {
     }
 
     private net.minecraft.world.inventory.Slot slotAt(double x, double y) {
-        if (slotFragment == null || !body.contains(x, y)
-            || editorArea != null && editorArea.contains(x, y))
+        if (slotFragment == null || !body.contains(x, y))
             return null;
         var slot = screen.nativeSlotAt(x, y);
         if (slot == null)
@@ -633,6 +537,22 @@ public final class SideConfigDrawer extends Drawer {
                 "");
             return true;
         }
+        if (model.open() && header != 0 && blockSelector.contains(x, y)) {
+            if (endpoints.size() > 1) {
+                int step = button == 1
+                    || x < blockSelector.x() + blockSelector.width() / 2
+                        ? -1
+                        : 1;
+                String next = endpoints.get(Math.floorMod(
+                    endpoints.indexOf(current) + step, endpoints.size()));
+                int index = allOrder.stream()
+                    .filter(
+                        i -> model.inventory.group(i).endpoint().equals(next))
+                    .findFirst().orElseThrow();
+                send("select", index, -1, "", 0, "");
+            }
+            return true;
+        }
         if (colourBar.click(x, y))
             return true;
         if (!model.open())
@@ -640,8 +560,6 @@ public final class SideConfigDrawer extends Drawer {
         if (SideDrawerLayout.rail(tab, body).contains(x, y)
             && !screen.drawers().tabContains(x, y))
             return true;
-        if (!body.contains(x, y))
-            closeEditorInput();
         if (x >= body.x() + 2 && x < body.x() + AutomationLayout.SELECTOR_WIDTH
             && y >= body.y() && y < selector.bottom() + 8) {
             int shown = selector.height() / AutomationLayout.SELECTOR_PITCH;
@@ -660,30 +578,25 @@ public final class SideConfigDrawer extends Drawer {
         }
         for (int f = 0; f < 6; f++)
             if (face(f).contains(x, y)) {
-                if (!model.faceAvailable(model.selected(), f))
+                var group = model.inventory.group(model.selected());
+                if (!group.available() || !group.sides().configurable()
+                    || !model.faceAvailable(model.selected(), f))
                     return true;
                 send("face", model.selected(), -1,
                     model.mode(model.selected(), f).name(), f,
                     button == 1 ? "reverse" : "");
                 return true;
             }
-        for (int c = 0; c < COLUMNS; c++) {
-            if (model.slotVisible(model.selected(), COLUMNS + c)
-                && model.supportsFilter(model.selected(), c)
-                && !model.filter(model.selected(), c).isEmpty()
-                && filterToggle(c).contains(x, y)) {
-                send("editor", model.selected(), c, "", 0, "");
+        for (int local = 0; model.addonsEnabled()
+            && local < 2 * COLUMNS; local++) {
+            if (model.button(local) != null
+                && configButton(local).contains(x, y)) {
+                send("editor", model.selected(), local, "", 0, "");
                 return true;
             }
         }
-        if (editorArea != null && editorArea.contains(x, y)) {
-            if (editor != null)
-                editor.click(x, y, button);
-            return true;
-        }
         if (slotAt(x, y) != null)
             return false;
-        closeEditorInput();
         if (body.contains(x, y))
             return true;
         return false;
@@ -697,13 +610,6 @@ public final class SideConfigDrawer extends Drawer {
             verticalOffset += (int) -amount;
             return true;
         }
-        if (editorArea != null && editorArea.contains(x, y)) {
-            if (editor != null && editor.scroll(x, y, amount))
-                return true;
-            closeEditorInput();
-            editorScroll += (int) (-amount * 18);
-            return true;
-        }
         if (colourBar.scroll(x, y, amount))
             return true;
         return false;
@@ -711,8 +617,6 @@ public final class SideConfigDrawer extends Drawer {
 
     public boolean key(int key, int scan, int modifiers) {
         layout();
-        if (editor != null && editor.key(key, scan, modifiers))
-            return true;
         if (model.open() && key == 256) {
             send(model.editor() >= 0 ? "collapse" : "close", model.selected(),
                 -1, "", 0, "");
@@ -720,7 +624,6 @@ public final class SideConfigDrawer extends Drawer {
         }
         if (key == 295) { // F6 moves to the inventory selector; arrows move
                           // between inventories.
-            closeEditorInput();
             keyboardGroup = model.selected();
             selectorFocused = true;
             narrateSelection();
@@ -742,32 +645,10 @@ public final class SideConfigDrawer extends Drawer {
         return false;
     }
 
-    public boolean character(char c, int modifiers) {
-        layout();
-        return editor != null && editor.character(c, modifiers);
-    }
-
-    public boolean drag(double x, double y, int button, double dx, double dy) {
-        layout();
-        return editor != null && editor.drag(x, y, button, dx, dy);
-    }
-
-    public boolean release(double x, double y, int button) {
-        layout();
-        return editor != null && editor.release(x, y, button);
-    }
-
     public void mouseMoved(double x, double y) {
         layout();
-        if (editor != null)
-            editor.mouseMoved(x, y);
         if (slotFragment != null)
             slotFragment.mouseMoved(x, y);
-    }
-
-    public void closeEditorInput() {
-        if (editor != null)
-            editor.cancelInteraction();
     }
 
     private boolean selectorFocused;
@@ -777,14 +658,9 @@ public final class SideConfigDrawer extends Drawer {
     }
 
     public void removed() {
-        closeEditorInput();
         if (slotFragment != null)
             slotFragment.removed();
         slotFragment = null;
         slotGroup = -1;
-        if (editor != null)
-            editor.removed();
-        editor = null;
-        editorKey = "";
     }
 }

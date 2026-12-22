@@ -10,6 +10,8 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 
+import zone.moddev.mc.lib.common.runtime.DropsContents;
+
 /**
  * Registers a block entity's {@link ItemStorage}, {@link FluidStorage} or
  * {@link EnergyBuffer} as its item, fluid or energy capability, from the mod's
@@ -33,6 +35,22 @@ public final class MachineCapabilities {
     private MachineCapabilities() {
     }
 
+    /**
+     * A retained handle must not transfer a second copy of a packaged machine's
+     * contents.
+     */
+    public static boolean available(BlockEntity owner) {
+        return !owner.isRemoved()
+            && !(owner instanceof DropsContents d && d.transferringContents());
+    }
+
+    private static <B extends BlockEntity> IoMode mode(B owner, Direction side,
+        BiFunction<B, Direction, IoMode> sides) {
+        if (!available(owner))
+            return IoMode.DISABLED;
+        return side == null ? IoMode.BOTH : sides.apply(owner, side);
+    }
+
     /** Item capability with a per-side mode. */
     public static <B extends BlockEntity> void items(
         RegisterCapabilitiesEvent event, BlockEntityType<B> type,
@@ -43,9 +61,7 @@ public final class MachineCapabilities {
                 ItemStorage items = storage.apply(be);
                 if (items == null)
                     return null;
-                return side == null
-                    ? items.view(IoMode.BOTH)
-                    : items.view(() -> sides.apply(be, side));
+                return items.view(() -> mode(be, side, sides));
             });
     }
 
@@ -68,9 +84,7 @@ public final class MachineCapabilities {
                 FluidStorage fluids = storage.apply(be);
                 if (fluids == null)
                     return null;
-                return side == null
-                    ? fluids.view(IoMode.BOTH)
-                    : fluids.view(() -> sides.apply(be, side));
+                return fluids.view(() -> mode(be, side, sides));
             });
     }
 
@@ -94,9 +108,7 @@ public final class MachineCapabilities {
                 EnergyBuffer energy = storage.apply(be);
                 if (energy == null)
                     return null;
-                return side == null
-                    ? energy.view(IoMode.BOTH)
-                    : energy.view(() -> sides.apply(be, side));
+                return energy.view(() -> mode(be, side, sides));
             });
     }
 

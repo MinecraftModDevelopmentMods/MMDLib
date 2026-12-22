@@ -90,6 +90,73 @@ public class EnergyBuffer
     }
 
     private long stored;
+    private long held;
+    private boolean adjustingCharge;
+
+    /** Conditions see committed energy even during a paid transfer. */
+    public long balance() {
+        long available = stored();
+        return available + Math.min(held, capacity() - available);
+    }
+
+    /**
+     * Temporarily remove spendable energy without publishing a provisional
+     * charge. Settle synchronously, including on exceptional exits.
+     */
+    public TransferCharge holdTransferCost(long amount) {
+        if (amount <= 0 || amount > stored())
+            return null;
+        held = Math.addExact(held, amount);
+        boolean reserved = false;
+        boolean previous = adjustingCharge;
+        adjustingCharge = true;
+        try {
+            reserved = reserve(amount);
+            return reserved ? new HeldCharge(amount) : null;
+        } finally {
+            adjustingCharge = previous;
+            if (!reserved)
+                held -= amount;
+        }
+    }
+
+    /** External stores may implement their own synchronous reservation. */
+    @FunctionalInterface
+    public interface TransferCharge {
+        /** Settle once and return any unspent FE that could not be restored. */
+        long settle(long spent);
+    }
+
+    private final class HeldCharge implements TransferCharge {
+        private long amount;
+
+        private HeldCharge(long amount) {
+            this.amount = amount;
+        }
+
+        @Override
+        public long settle(long spent) {
+            if (amount == 0 || spent < 0 || spent > amount)
+                throw new IllegalStateException("Invalid transfer settlement");
+            long unspent = amount - spent;
+            held -= amount;
+            amount = 0;
+            long restored;
+            boolean previous = adjustingCharge;
+            adjustingCharge = true;
+            try {
+                restored = unspent == 0 ? 0 : refund(unspent);
+            } finally {
+                adjustingCharge = previous;
+            }
+            if (spent != 0 || restored != unspent) {
+                changes().changed();
+                onChange.run();
+            }
+            return unspent - restored;
+        }
+    }
+
     private long capacity;
     private long maxInsert;
     private long maxExtract;
@@ -134,7 +201,7 @@ public class EnergyBuffer
 
     /** How much more energy fits. */
     public long space() {
-        return capacity - stored;
+        return capacity() - stored();
     }
 
     /** Sets the stored energy, clamped to the capacity. */
@@ -142,6 +209,8 @@ public class EnergyBuffer
         long clamped = Math.clamp(energy, 0, capacity);
         if (clamped != stored) {
             stored = clamped;
+            if (adjustingCharge)
+                return;
             changes.changed();
             onChange.run();
         }
@@ -217,17 +286,31 @@ public class EnergyBuffer
      * external output.
      */
     public boolean reserve(long amount) {
-        if (amount < 0 || amount > stored)
+        long available = stored();
+        if (amount < 0 || amount > available)
             return false;
-        setStored(stored - amount);
+        setStored(available - amount);
         return true;
     }
 
     /** Returns unused transfer escrow without counting it as external input. */
     public long refund(long amount) {
         long accepted = Math.clamp(amount, 0, space());
-        setStored(stored + accepted);
+        setStored(stored() + accepted);
         return accepted;
+    }
+
+    /**
+     * Reverse a rejected portion of a synchronous extraction, including its
+     * output statistics. Returns the amount restored. The caller owns any
+     * excess if another operation filled the space in the meantime.
+     */
+    public long refundExtraction(long amount) {
+        var rejected = java.math.BigInteger.valueOf(amount);
+        if (amount < 0 || rejected.compareTo(extracted) > 0)
+            throw new IllegalArgumentException("Invalid extraction refund");
+        extracted = extracted.subtract(rejected);
+        return refund(amount);
     }
 
     @Override

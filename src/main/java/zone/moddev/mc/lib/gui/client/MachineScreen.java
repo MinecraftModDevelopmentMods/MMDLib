@@ -1,5 +1,6 @@
 package zone.moddev.mc.lib.gui.client;
 
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,21 +10,25 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import zone.moddev.mc.lib.gui.ElementAction;
+import zone.moddev.mc.lib.gui.client.recipe.ProjectedRecipeCatalog;
 import zone.moddev.mc.lib.gui.layout.Rect;
 import zone.moddev.mc.lib.gui.layout.ScreenLayout;
 import zone.moddev.mc.lib.gui.model.Element;
 import zone.moddev.mc.lib.gui.model.Text;
 import zone.moddev.mc.lib.gui.model.elements.SlotElement;
+import zone.moddev.mc.lib.gui.runtime.AddonSession;
 import zone.moddev.mc.lib.gui.runtime.MachineMenu;
 import zone.moddev.mc.lib.gui.runtime.ScreenRuntime;
 import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
@@ -39,6 +44,13 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     private double elapsedTicks;
     public ScreenLayout layout;
     private final Drawers drawers;
+    private final AddonDialog addonDialog;
+    // A control can close or move before mouse-up. Only presses that started
+    // in the native container may finish as inventory actions.
+    private enum Press {
+        DIALOG, DRAWER, ELEMENT
+    }
+    private final Map<Integer, Press> presses = new HashMap<>();
     private final NativeSlotRenderer nativeSlots = new NativeSlotRenderer();
     private ElementInput<Element, ElementBehavior> elementInput;
     private boolean behaviorsRemoved;
@@ -151,6 +163,10 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         imageWidth = layout.panel().width();
         imageHeight = layout.panel().height();
         elementInput = createBehaviors();
+        addonDialog = new AddonDialog(this,
+            menu instanceof AddonSession session
+                ? session
+                : menu.components().get(BuiltinMenuComponents.AUTOMATION));
         drawers = Drawers.create(this);
     }
 
@@ -247,10 +263,23 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     @EventBusSubscriber(modid = "mmdlib", bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
     public static final class Registration {
         @SubscribeEvent
+        public static void registerRecipeReload(
+            RegisterClientReloadListenersEvent event) {
+            // Catalogs cache resource-pack grids, font measurements and
+            // translated lines even when the level and recipe data are
+            // unchanged.
+            event.registerReloadListener(
+                (ResourceManagerReloadListener) resources -> ProjectedRecipeCatalog
+                    .invalidate());
+        }
+
+        @SubscribeEvent
         public static void register(RegisterMenuScreensEvent event) {
             ScreenRuntime.textMeasure = text -> net.minecraft.client.Minecraft
                 .getInstance().font.width(ScreenText.component(text));
             event.register(ScreenRuntime.MENUS.get(), MachineScreen::new);
+            event.register(ScreenRuntime.BASIC_ADDON.get(),
+                BasicFilterScreen::new);
         }
     }
 
@@ -368,8 +397,13 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
                     renderContext(g, e, bounds(e), mx, my, partial));
     }
 
+    public Optional<Rect> addonBounds() {
+        return Optional.ofNullable(addonDialog.layout());
+    }
+
     public List<Rect> exclusions() {
         var regions = new java.util.ArrayList<>(drawers.exclusions());
+        addonBounds().ifPresent(regions::add);
         var overlay = elementInput.overlayOwner();
         if (overlay != null)
             elementInput.instance(overlay).overlayBounds()
@@ -383,7 +417,11 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         tooltipMouseY = my;
         updateLayout();
         updateBehaviors();
-        elementInput.hover(mx, my);
+        addonDialog.layout();
+        if (addonDialog.contains(mx, my))
+            elementInput.hover(-1, -1);
+        else
+            elementInput.hover(mx, my);
         super.render(g, mx, my, partial);
         ElementHover.preview(elementInput.hovered(), renderAccess,
             e -> draw(g, e, bounds(e), mx, my, partial));
@@ -398,8 +436,14 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         // XML tabs use the TOP pass; keep them above foreground drawer rails
         // too.
         renderElements(ElementRenderers.Pass.TOP, g, partial, mx, my);
+        g.pose().translate(0, 0, 20);
+        addonDialog.render(g, mx, my);
         g.pose().popPose();
         g.pose().pushPose();
+        if (addonDialog.contains(mx, my)) {
+            g.pose().popPose();
+            return;
+        }
         // Item decorations add 200 to the drawer's 400; tooltips must clear
         // that layer.
         g.pose().translate(0, 0, 400);
@@ -447,30 +491,41 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        presses.remove(button);
         updateLayout();
         updateBehaviors();
-        if (elementInput.overlayOwner() != null)
-            return elementInput.click(mx, my, button);
-        if (drawers.click(mx, my, button)) {
+        if (addonDialog.click(mx, my, button)) {
+            presses.put(button, Press.DIALOG);
+            elementInput.clearFocus();
+            return true;
+        }
+        if (elementInput.overlayOwner() == null
+            && drawers.click(mx, my, button)) {
+            presses.put(button, Press.DRAWER);
             elementInput.clearFocus();
             return true;
         }
         updateBehaviors();
-        return elementInput.click(mx, my, button)
-            || super.mouseClicked(mx, my, button);
+        if (elementInput.click(mx, my, button)) {
+            presses.put(button, Press.ELEMENT);
+            return true;
+        }
+        return super.mouseClicked(mx, my, button);
     }
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
         drawers.userInput();
-        // A lost drawer acknowledgment must never trap the player in the
-        // screen.
-        if (drawers.pending() && (key == 256
+        // A pending editor cannot submit another close request. Keep the
+        // local exit available even if the server never acknowledges it.
+        if ((drawers.pending() || addonDialog.pending()) && (key == 256
             || net.minecraft.client.Minecraft.getInstance().options.keyInventory
                 .matches(key, scan))) {
             onClose();
             return true;
         }
+        if (addonDialog.key(key, scan, modifiers))
+            return true;
         if (drawers.key(key, scan, modifiers))
             return true;
         updateBehaviors();
@@ -481,6 +536,8 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
 
     @Override
     public void removed() {
+        presses.clear();
+        addonDialog.removed();
         drawers.removed();
         elementInput.removed();
         behaviorsRemoved = true;
@@ -490,6 +547,8 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     @Override
     public boolean mouseScrolled(double mx, double my, double dx, double dy) {
         updateBehaviors();
+        if (addonDialog.scroll(mx, my, dy))
+            return true;
         if (elementInput.overlayOwner() != null)
             return elementInput.scroll(mx, my, dx, dy);
         if (drawers.scroll(mx, my, dy))
@@ -524,12 +583,19 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     protected void containerTick() {
         super.containerTick();
         drawers.tick();
+        addonDialog.layout();
+        if (addonDialog.controls != null)
+            addonDialog.controls.tick();
         updateBehaviors();
         elementInput.tick();
     }
 
     @Override
     public void mouseMoved(double x, double y) {
+        if (addonDialog.controls != null)
+            addonDialog.controls.mouseMoved(x, y);
+        if (addonDialog.contains(x, y))
+            return;
         drawers.mouseMoved(x, y);
         updateBehaviors();
         elementInput.mouseMoved(x, y);
@@ -539,24 +605,47 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx,
         double dy) {
-        if (drawers.drag(x, y, button, dx, dy))
-            return true;
-        updateBehaviors();
-        return elementInput.drag(x, y, button, dx, dy)
-            || super.mouseDragged(x, y, button, dx, dy);
+        var press = presses.get(button);
+        if (press == null)
+            return super.mouseDragged(x, y, button, dx, dy);
+        switch (press) {
+            case DIALOG -> {
+                if (addonDialog.controls != null)
+                    addonDialog.controls.drag(x, y, button, dx, dy);
+            }
+            case DRAWER -> drawers.drag(x, y, button, dx, dy);
+            case ELEMENT -> {
+                updateBehaviors();
+                elementInput.drag(x, y, button, dx, dy);
+            }
+        }
+        return true;
     }
 
     @Override
     public boolean mouseReleased(double x, double y, int button) {
-        if (drawers.release(x, y, button))
-            return true;
-        updateBehaviors();
-        return elementInput.release(x, y, button)
-            || super.mouseReleased(x, y, button);
+        var press = presses.remove(button);
+        if (press == null)
+            return super.mouseReleased(x, y, button);
+        switch (press) {
+            case DIALOG -> {
+                if (addonDialog.controls != null)
+                    addonDialog.controls.release(x, y, button);
+            }
+            case DRAWER -> drawers.release(x, y, button);
+            case ELEMENT -> {
+                updateBehaviors();
+                elementInput.release(x, y, button);
+            }
+        }
+        return true;
     }
 
     @Override
     public boolean charTyped(char character, int modifiers) {
+        if (addonDialog.controls != null
+            && addonDialog.controls.character(character, modifiers))
+            return true;
         if (drawers.character(character, modifiers))
             return true;
         updateBehaviors();
@@ -566,6 +655,9 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
 
     @Override
     public boolean keyReleased(int key, int scan, int modifiers) {
+        if (addonDialog.controls != null
+            && addonDialog.controls.keyReleased(key, scan, modifiers))
+            return true;
         if (drawers.keyReleased(key, scan, modifiers))
             return true;
         updateBehaviors();
@@ -576,7 +668,9 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     @Override
     protected boolean hasClickedOutside(double x, double y, int left, int top,
         int button) {
-        return !drawers.contains(x, y)
+        // A drag can start in the inventory and end on a dialog above the
+        // panel.
+        return !addonDialog.contains(x, y) && !drawers.contains(x, y)
             && super.hasClickedOutside(x, y, left, top, button);
     }
 
@@ -618,6 +712,8 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     public net.minecraft.world.inventory.Slot nativeSlotAt(double x, double y,
         boolean activeOnly) {
         updateLayout();
+        if (addonDialog.contains(x, y))
+            return null;
         return nativeSlots.hit(menu.nativeSlots(), x - leftPos, y - topPos,
             activeOnly);
     }
@@ -625,7 +721,7 @@ public class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     @Override
     protected boolean isHovering(int x, int y, int w, int h, double mx,
         double my) {
-        if (drawers.covers(mx, my))
+        if (addonDialog.contains(mx, my) || drawers.covers(mx, my))
             return false;
         var bounds = nativeSlots.hitBounds(menu.nativeSlots(), x, y, w, h);
         return super.isHovering(bounds.x(), bounds.y(), bounds.width(),

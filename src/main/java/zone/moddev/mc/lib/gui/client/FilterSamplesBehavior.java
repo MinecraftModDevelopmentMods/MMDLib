@@ -4,6 +4,10 @@ import java.util.List;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
+import net.neoforged.neoforge.fluids.FluidStack;
 
 import zone.moddev.mc.lib.api.automation.FilterControl;
 
@@ -27,7 +31,7 @@ final class FilterSamplesBehavior implements ElementBehavior {
             return Click.PASS;
         FilterEdits.submit(access, element, index,
             button == 1 ? "clear" : "sample");
-        return Click.CONSUME;
+        return Click.CAPTURE;
     }
 
     public List<Component> tooltip(int x, int y) {
@@ -41,10 +45,25 @@ final class FilterSamplesBehavior implements ElementBehavior {
     static void render(FilterControl.Samples element,
         ElementRenderers.Context c) {
         var r = c.bounds();
-        for (int i = 0; i < element.count(); i++)
-            RENDERER.draw(c.graphics(), element.sampleBounds(r, i),
-                element.sampleSlot(i), element
-                    .sampleDisplay(FilterDrawing.configuration(c.value()), i),
-                ItemStack.EMPTY, c.access().groupColour(element));
+        var data = FilterDrawing.configuration(c.value());
+        for (int i = 0; i < element.count(); i++) {
+            var bounds = element.sampleBounds(r, i);
+            var slot = element.sampleSlot(i);
+            var item = element.sampleDisplay(data, i);
+            var fluid = item.isEmpty()
+                ? element.sampleFluid(data, i)
+                : FluidStack.EMPTY;
+            if (!fluid.isEmpty() && IClientFluidTypeExtensions
+                .of(fluid.getFluid()).getStillTexture(fluid) == null)
+                item = new ItemStack(Items.GLASS_BOTTLE);
+            RENDERER.draw(c.graphics(), bounds, slot, item, ItemStack.EMPTY,
+                c.access().groupColour(element));
+            if (!item.isEmpty() || fluid.isEmpty())
+                continue;
+            var pos = slot.itemPosition(bounds);
+            int size = slot.appearance().itemSize();
+            RecipeFluidRenderer.draw(c.graphics(), pos[0], pos[1], size, size,
+                fluid, 1);
+        }
     }
 }

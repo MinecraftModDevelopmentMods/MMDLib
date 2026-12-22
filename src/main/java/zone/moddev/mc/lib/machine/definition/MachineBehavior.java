@@ -15,7 +15,40 @@ public record MachineBehavior(ProcessorDeclaration processor, int stackSize,
     String gearboxSlot, String capacitorSlot, List<String> rangeSlots,
     String legacyUpgradeStorage, MachineFacing facing, String comparatorSource,
     List<ProcessorConfiguration> processors,
-    List<MachineFeatureDefinition> features) {
+    List<MachineFeatureDefinition> features, List<MachineExtension> extensions,
+    AutomationPorts automation) {
+    public MachineBehavior(ProcessorDeclaration processor, int stackSize,
+        boolean noOcclusion, boolean immovable, boolean portable,
+        boolean drawers, List<Shape> shapes,
+        net.minecraft.resources.ResourceLocation secondaryAction,
+        EntityDisplay entityDisplay, ItemDisplay itemDisplay,
+        zone.moddev.mc.lib.machine.presentation.VisualizerStyle visualizers,
+        String gearboxSlot, String capacitorSlot, List<String> rangeSlots,
+        String legacyUpgradeStorage, MachineFacing facing,
+        String comparatorSource, List<ProcessorConfiguration> processors,
+        List<MachineFeatureDefinition> features,
+        List<MachineExtension> extensions) {
+        this(processor, stackSize, noOcclusion, immovable, portable, drawers,
+            shapes, secondaryAction, entityDisplay, itemDisplay, visualizers,
+            gearboxSlot, capacitorSlot, rangeSlots, legacyUpgradeStorage,
+            facing, comparatorSource, processors, features, extensions,
+            AutomationPorts.DEFAULT);
+    }
+    public MachineBehavior(ProcessorDeclaration processor, int stackSize,
+        boolean noOcclusion, boolean immovable, boolean portable,
+        boolean drawers, List<Shape> shapes,
+        net.minecraft.resources.ResourceLocation secondaryAction,
+        EntityDisplay entityDisplay, ItemDisplay itemDisplay,
+        zone.moddev.mc.lib.machine.presentation.VisualizerStyle visualizers,
+        String gearboxSlot, String capacitorSlot, List<String> rangeSlots,
+        String legacyUpgradeStorage, MachineFacing facing,
+        String comparatorSource, List<ProcessorConfiguration> processors,
+        List<MachineFeatureDefinition> features) {
+        this(processor, stackSize, noOcclusion, immovable, portable, drawers,
+            shapes, secondaryAction, entityDisplay, itemDisplay, visualizers,
+            gearboxSlot, capacitorSlot, rangeSlots, legacyUpgradeStorage,
+            facing, comparatorSource, processors, features, List.of());
+    }
     public MachineBehavior(ProcessorDeclaration processor, int stackSize,
         boolean noOcclusion, boolean immovable, boolean portable,
         boolean drawers, List<Shape> shapes, ResourceLocation secondaryAction,
@@ -80,6 +113,21 @@ public record MachineBehavior(ProcessorDeclaration processor, int stackSize,
         rangeSlots = List.copyOf(rangeSlots);
         processors = List.copyOf(processors);
         features = List.copyOf(features);
+        extensions = List.copyOf(extensions);
+        java.util.Objects.requireNonNull(automation);
+        var extensionIds = new java.util.HashSet<String>();
+        for (var extension : extensions)
+            if (!extensionIds.add(extension.id()))
+                throw new IllegalArgumentException(
+                    "Duplicate extension ID " + extension.id());
+        for (var direction : facing.directions()) {
+            var footprint = new java.util.HashSet<net.minecraft.core.BlockPos>();
+            for (var extension : extensions)
+                if (!footprint.add(extension.offset(direction)))
+                    throw new IllegalArgumentException(
+                        "Overlapping extensions facing " + direction + ": "
+                            + extension.id());
+        }
         if (rangeSlots.size() > 9
             || new java.util.HashSet<>(rangeSlots).size() != rangeSlots.size())
             throw new IllegalArgumentException(

@@ -1,0 +1,20 @@
+<machine xmlns="https://moddev.zone/mmdlib/machine" version="1"
+         extends="mmdlib:base_machine" name="Custom Port Fixture">
+  <appearance model="minecraft:block/iron_block" preset="model"/>
+  <extensions>
+    <extension id="dock" offset="0 1 0">
+      <appearance model="minecraft:block/iron_block"/>
+      <automation>
+        <port group="gas_a" sides="top" mode="input"/>
+        <port group="gas_b" sides="top" mode="input" when="$energy.energy.stored &gt; 0"/>
+      </automation>
+    </extension>
+  </extensions>
+  <feature id="automation" type="mmdlib:side_config"/>
+  <storage>
+    <items id="items">
+      <slots id="backing" count="2" role="manual" automation="false"/>
+    </items>
+    <energy id="energy" capacity="1000" input-rate="100" output-rate="0"/>
+  </storage>
+</machine>

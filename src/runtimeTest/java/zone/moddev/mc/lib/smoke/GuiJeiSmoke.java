@@ -4,11 +4,21 @@ import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.runtime.IJeiRuntime;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.HolderSet;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluids;
 
 import zone.moddev.mc.lib.MMDLib;
+import zone.moddev.mc.lib.client.jei.GridRecipeCategory;
 import zone.moddev.mc.lib.gui.client.MachineScreen;
+import zone.moddev.mc.lib.gui.client.recipe.MachineRecipeView;
+import zone.moddev.mc.lib.gui.client.recipe.RecipeGrid;
+import zone.moddev.mc.lib.machine.ingredient.MachineIngredient;
+import zone.moddev.mc.lib.machine.recipe.MachineRecipe;
 
 /** Invoked only when JEI is present, through its registered runtime hooks. */
 public final class GuiJeiSmoke {
@@ -130,6 +140,29 @@ public final class GuiJeiSmoke {
      * water tag shows source water, not flowing water.
      */
     private static void checkMachineCategory(IJeiRuntime runtime) {
+        var bulk = new MachineRecipeView(
+            new MachineRecipe(
+                java.util.Map
+                    .of("input",
+                        java.util.List.of(new MachineIngredient.ItemPart(
+                            net.minecraft.world.item.crafting.Ingredient
+                                .of(Items.STONE),
+                            1024)),
+                        "catalyst",
+                        java.util.List
+                            .of(new MachineIngredient.FluidPart(
+                                HolderSet.direct(
+                                    Fluids.FLOWING_WATER
+                                        .builtInRegistryHolder(),
+                                    Fluids.WATER.builtInRegistryHolder()),
+                                250, false))),
+                java.util.Map.of(), 20),
+            RecipeGrid.DEFAULT);
+        var first = bulk.itemCells().getFirst();
+        if (bulk.tooltip(first.x(), first.y()).stream()
+            .noneMatch(line -> line.getString().contains("1024")))
+            throw new AssertionError(
+                "Bulk recipe tooltip lost the exact item count");
         var manager = runtime.getRecipeManager();
         var type = zone.moddev.mc.lib.client.jei.MachineRecipeCategory
             .recipeType(MachineRecipeTypeSmoke.GRINDING);
@@ -137,9 +170,77 @@ public final class GuiJeiSmoke {
         var recipes = manager.createRecipeLookup(type).get().toList();
         if (recipes.size() != 2)
             throw new AssertionError("JEI machine recipes: " + recipes.size());
+        var all = MachineRecipeTypeSmoke.GRINDING
+            .recipes(Minecraft.getInstance().level.getRecipeManager());
+        var grid = new GridRecipeCategory<>(type, category.getTitle(),
+            category.getIcon(), all,
+            holder -> new MachineRecipeView(holder.value().recipe(),
+                RecipeGrid.DEFAULT),
+            holder -> holder.id());
+        var shown = all.stream().filter(grid::isHandled)
+            .map(holder -> holder.id().getPath())
+            .collect(java.util.stream.Collectors.toSet());
+        if (all.size() != 4 || !shown
+            .equals(java.util.Set.of("grinding/copper", "grinding/iron")))
+            throw new AssertionError(
+                "The grid must skip empty item and fluid tags: " + shown);
         var copper = recipes.stream()
             .filter(holder -> holder.id().getPath().equals("grinding/copper"))
             .findFirst().orElseThrow();
+        var bulkGrid = new GridRecipeCategory<>(type, category.getTitle(),
+            category.getIcon(), java.util.List.of(copper), holder -> bulk,
+            holder -> holder.id());
+        var layout = manager
+            .createRecipeLayoutDrawable(bulkGrid, copper,
+                runtime.getJeiHelpers().getFocusFactory().getEmptyFocusGroup())
+            .orElseThrow();
+        layout.setPosition(0, 0);
+        var cell = bulk.fluidCells().getFirst();
+        var catalyst = layout.getSlotUnderMouse(cell.x() + 8, cell.y() + 8)
+            .orElseThrow().slot();
+        if (catalyst
+            .getRole() != mezz.jei.api.recipe.RecipeIngredientRole.CATALYST
+            || catalyst.getAllIngredients().count() != 1
+            || catalyst
+                .getDisplayedIngredient(
+                    mezz.jei.api.neoforge.NeoForgeTypes.FLUID_STACK)
+                .orElseThrow().getFluid() != Fluids.WATER)
+            throw new AssertionError(
+                "Grid catalyst should show only source water");
+        var lines = catalyst.getTooltip().stream().map(Component::getString)
+            .toList();
+        if (!lines.contains(
+            Component.translatable("jei.mmdlib.machine.required_fluid", "250")
+                .getString())
+            || !lines.contains(Component
+                .translatable("jei.mmdlib.machine.not_consumed").getString()))
+            throw new AssertionError(
+                "Grid catalyst tooltip lost its requirement: " + lines);
+        var slot = layout.getSlotUnderMouse(first.x() + 8, first.y() + 8)
+            .orElseThrow().slot();
+        if (slot.getDisplayedItemStack().orElseThrow().getCount() != 1024)
+            throw new AssertionError("JEI changed the bulk ingredient amount");
+        var client = Minecraft.getInstance();
+        var probe = new GuiGraphics(client,
+            client.renderBuffers().bufferSource()) {
+            float labelWidth;
+
+            @Override
+            public void renderFakeItem(ItemStack stack, int x, int y) {
+            }
+
+            @Override
+            public int drawString(Font font, String text, int x, int y,
+                int color, boolean shadow) {
+                if ("1024".equals(text))
+                    labelWidth = font.width(text) * pose().last().pose().m00();
+                return 0;
+            }
+        };
+        slot.draw(probe, false);
+        if (probe.labelWidth <= 0 || probe.labelWidth > 16.001f)
+            throw new AssertionError(
+                "JEI bulk count width: " + probe.labelWidth);
         var slots = manager
             .createRecipeLayoutDrawable(category, copper,
                 runtime.getJeiHelpers().getFocusFactory().getEmptyFocusGroup())

@@ -1,6 +1,7 @@
 package zone.moddev.mc.companion.test;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -9,6 +10,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluids;
 
+import net.neoforged.neoforge.energy.IEnergyStorage;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -211,12 +213,31 @@ public final class PortingHooksTests {
             machine.getBlockPos(), net.minecraft.core.Direction.EAST);
         h.assertTrue(east != null && east.receiveEnergy(100, false) == 0,
             "Provider side policy enforced");
+        var automation = machine.resources.automation();
+        var energy = automation.group(automation.index("energy"));
+        var horizontal = (IEnergyStorage) energy.port(Direction.EAST);
+        var top = (IEnergyStorage) energy.port(Direction.UP);
+        var recovery = (IEnergyStorage) energy.port(null);
+        h.assertTrue(
+            !horizontal.canReceive()
+                && horizontal.receiveEnergy(100, false) == 0
+                && top.receiveEnergy(100, true) == 100
+                && recovery.receiveEnergy(100, true) == 100,
+            "Relay views respect provider input directions");
         bank.setPaused(true);
+        h.assertTrue(
+            !top.canReceive() && top.receiveEnergy(100, false) == 0
+                && recovery.receiveEnergy(100, false) == 0,
+            "Paused providers reject cached relays and pending deliveries");
         h.assertTrue(
             capability.extractEnergy(100, false) == 0
                 && capability.receiveEnergy(100, false) == 0,
             "Cached view observes dynamic provider availability");
         bank.setPaused(false);
+        h.assertTrue(
+            top.receiveEnergy(100, true) == 100
+                && recovery.receiveEnergy(100, true) == 100,
+            "Retained relay views resume with their provider");
         h.assertTrue(capability.extractEnergy(100, false) == 100,
             "Provider permits export");
         capability.receiveEnergy(2000, false);

@@ -33,8 +33,8 @@ import zone.moddev.mc.lib.gui.model.elements.SlotElement;
  * Per-viewer selection/editor state. Every group keeps fixed real slot indices
  * for the menu lifetime.
  */
-public final class AutomationMenu
-    implements zone.moddev.mc.lib.gui.runtime.component.MenuSlotContributor,
+public final class AutomationMenu implements AddonSession,
+    zone.moddev.mc.lib.gui.runtime.component.MenuSlotContributor,
     zone.moddev.mc.lib.gui.runtime.component.DrawerSession {
     public net.minecraft.resources.ResourceLocation drawerType() {
         return zone.moddev.mc.lib.gui.drawer.BuiltinDrawers.SIDES;
@@ -103,6 +103,7 @@ public final class AutomationMenu
         this.inventoryFactory = Objects.requireNonNull(inventoryFactory);
         this.menu = menu;
         this.inventory = inventory;
+        selected = inventory.groupAt(menu.interactionAnchor(), -1);
         this.owner = owner;
         this.client = client;
         addons = !(menu.blockEntity instanceof ScreenHost host)
@@ -130,9 +131,9 @@ public final class AutomationMenu
                             var parent = items.getStackInSlot(index - COLUMNS);
                             var addon = parent
                                 .getCapability(AddonCapabilities.ADDON);
-                            return addon != null
-                                && addon.specification(parent)
-                                    .accepts(inventory.group(g))
+                            return inventory.group(g).type().supportsFilters()
+                                && addon != null
+                                && addon.accepts(parent, inventory.group(g))
                                 && addon.acceptsFilter(parent, stack);
                         }
                     });
@@ -181,7 +182,7 @@ public final class AutomationMenu
      * request.
      */
     public boolean slotVisible(int group, int localSlot) {
-        if (!addons)
+        if (!addons || !inventory.group(group).addonsEnabled())
             return false;
         var view = inventoryView(group);
         return view.slotVisible(view.slots().get(localSlot),
@@ -193,7 +194,8 @@ public final class AutomationMenu
      * affects interaction.
      */
     public boolean visible(int group, Element element) {
-        if (!addons || !open || group != selected)
+        if (!addons || !inventory.group(group).addonsEnabled() || !open
+            || group != selected)
             return false;
         var view = inventoryView(group);
         if (element == view)
@@ -217,7 +219,11 @@ public final class AutomationMenu
     }
 
     public boolean addonsEnabled() {
-        return addons;
+        return addons && inventory.group(selected).addonsEnabled();
+    }
+
+    public int restoredGroup(String id) {
+        return inventory.groupAt(menu.interactionAnchor(), inventory.index(id));
     }
 
     public int selected() {
@@ -257,6 +263,48 @@ public final class AutomationMenu
             : ItemStack.EMPTY;
     }
 
+    private ItemStack visibleAddon(int group, int local) {
+        if (local < 0 || local >= SLOTS_PER_GROUP || !slotVisible(group, local))
+            return ItemStack.EMPTY;
+        return items.getStackInSlot(group * SLOTS_PER_GROUP + local);
+    }
+
+    public zone.moddev.mc.lib.api.automation.ConfigurableAddon.Button button(
+        int local) {
+        var stack = visibleAddon(selected, local);
+        var provider = AddonCapabilities.configuration(stack);
+        return provider == null ? null : provider.button(stack);
+    }
+
+    public ItemStack editingAddon() {
+        if (!open || editor < 0)
+            return ItemStack.EMPTY;
+        var stack = visibleAddon(selected, editor);
+        return AddonCapabilities.configuration(stack) == null
+            ? ItemStack.EMPTY
+            : stack;
+    }
+
+    public long addonIdentity() {
+        return editor < 0
+            ? -1
+            : (generation(selected, editor % COLUMNS) << 11)
+                | (selected * SLOTS_PER_GROUP + editor);
+    }
+
+    public boolean addonPending() {
+        return pending();
+    }
+
+    public boolean submitAddon(String control, int entry, String value) {
+        return editor >= 0
+            && send("edit", selected, editor, control, entry, value);
+    }
+
+    public void closeAddon() {
+        send("collapse", selected, -1, "", 0, "");
+    }
+
     public long generation(int g, int c) {
         return client
             ? generations[g * COLUMNS + c]
@@ -284,9 +332,9 @@ public final class AutomationMenu
     public boolean supportsFilter(int g, int c) {
         var parent = addon(g, c);
         var provider = parent.getCapability(AddonCapabilities.ADDON);
-        return provider != null
-            && provider.specification(parent).accepts(inventory.group(g))
-            && provider.specification(parent).filters();
+        return inventory.group(g).type().supportsFilters() && provider != null
+            && provider.accepts(parent, inventory.group(g))
+            && provider.supportsFilters(parent);
     }
 
     public void addSlots(Consumer<Slot> add, int start,
@@ -387,15 +435,14 @@ public final class AutomationMenu
         if (client)
             return;
         inventory.revalidate();
-        if (editor >= 0 && (!supportsFilter(selected, editor)
-            || filter(selected, editor).isEmpty()
-            || inventory.generation(selected, editor) != editorGeneration))
+        if (editor >= 0 && (editingAddon().isEmpty() || inventory
+            .generation(selected, editor % COLUMNS) != editorGeneration))
             editor = -1;
         if (editor >= 0) {
-            var filter = filter(selected, editor);
-            var provider = filter.getCapability(AddonCapabilities.FILTER);
+            var stack = editingAddon();
+            var provider = AddonCapabilities.configuration(stack);
             if (provider == null
-                || !provider.editorType(filter).equals(editorType))
+                || !provider.editorType(stack).equals(editorType))
                 editor = -1;
         }
     }
@@ -408,11 +455,11 @@ public final class AutomationMenu
         int entry, String value) {
         if (!client || pending())
             return false;
-        long generation = column >= 0 && column < COLUMNS
-            ? generation(group, column)
+        long generation = column >= 0 && column < SLOTS_PER_GROUP
+            ? generation(group, column % COLUMNS)
             : 0;
-        long revision = column >= 0 && column < COLUMNS
-            ? revision(group, column)
+        long revision = column >= 0 && column < SLOTS_PER_GROUP
+            ? revision(group, column % COLUMNS)
             : 0;
         int request = requests.begin();
         if (request == 0)
@@ -448,7 +495,8 @@ public final class AutomationMenu
                 }
                 case "face" -> {
                     int face = action.entry();
-                    if (open && g == selected && face >= 0 && face < 6) {
+                    if (open && g == selected && inventory.group(g).available()
+                        && face >= 0 && face < 6) {
                         try {
                             var expected = IoMode.valueOf(action.control());
                             accepted = inventory.group(g).cycle(
@@ -460,16 +508,16 @@ public final class AutomationMenu
                     }
                 }
                 case "editor" -> {
-                    if (open && g == selected && c >= 0 && c < COLUMNS
-                        && supportsFilter(g, c) && !filter(g, c).isEmpty()
-                        && inventory.generation(g, c) == action.generation()) {
-                        var filter = filter(g, c);
-                        var provider = filter
-                            .getCapability(AddonCapabilities.FILTER);
-                        if (provider != null) {
+                    if (open && g == selected && c >= 0 && c < SLOTS_PER_GROUP
+                        && inventory.generation(g, c % COLUMNS) == action
+                            .generation()) {
+                        var stack = visibleAddon(g, c);
+                        var provider = AddonCapabilities.configuration(stack);
+                        if (provider != null && inventory
+                            .accepts(g * SLOTS_PER_GROUP + c, stack)) {
                             editor = editor == c ? -1 : c;
                             editorGeneration = action.generation();
-                            editorType = provider.editorType(filter);
+                            editorType = provider.editorType(stack);
                             accepted = true;
                         }
                     }
@@ -479,13 +527,13 @@ public final class AutomationMenu
                     accepted = true;
                 }
                 case "edit" -> {
-                    if (open && g == selected && c >= 0 && c < COLUMNS
+                    if (open && g == selected && c >= 0 && c < SLOTS_PER_GROUP
                         && editor == c
                         && action.generation() == editorGeneration)
-                        accepted = inventory.edit(g, c, action.generation(),
-                            action.revision(), action.control(), action.entry(),
-                            action.value(), menu.getCarried(),
-                            owner.registryAccess());
+                        accepted = inventory.editAddon(g, c,
+                            action.generation(), action.revision(),
+                            action.control(), action.entry(), action.value(),
+                            menu.getCarried(), owner.registryAccess());
                 }
                 default -> {
                 }

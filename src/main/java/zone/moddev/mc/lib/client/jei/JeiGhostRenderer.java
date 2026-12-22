@@ -25,6 +25,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import zone.moddev.mc.lib.gui.client.GhostItems;
+import zone.moddev.mc.lib.gui.client.recipe.RecipeAmounts;
 
 /** Faded samples retain JEI's original ingredient tooltips and navigation. */
 final class JeiGhostRenderer<T> implements IIngredientRenderer<T> {
@@ -42,7 +43,8 @@ final class JeiGhostRenderer<T> implements IIngredientRenderer<T> {
         var ghosts = new GhostItems();
         return new JeiGhostRenderer<>(delegate, (graphics, stack) -> {
             ghosts.render(graphics, stack, 0, 0);
-            graphics.renderItemDecorations(Minecraft.getInstance().font, stack,
+            RecipeAmounts.decorate(graphics,
+                delegate.getFontRenderer(Minecraft.getInstance(), stack), stack,
                 0, 0);
         });
     }

@@ -154,8 +154,38 @@ class ItemDisplayTest {
     }
 
     @Test
+    void pedestalReadsARealSlotWithoutAProcessor() throws Exception {
+        Files.createDirectories(directory.resolve("machine"));
+        var file = directory.resolve("machine/pedestal.xml");
+        String xml = """
+            <machine xmlns="https://moddev.zone/mmdlib/machine" version="1" extends="mmdlib:base_machine" name="Pedestal">
+              <appearance preset="model" model="minecraft:block/stone">
+                <item-display mode="pedestal" slot="exhibit/1" x="0.25" z="0.125"
+                    bob="0.08" spin-ticks="160" emissive="true"/>
+              </appearance>
+              <storage><items id="items"><slots id="exhibit" count="2" role="storage"/></items></storage>
+              <screen xmlns="https://moddev.zone/mmdlib/screen"><fill name="machine"/><fill name="info"/></screen>
+            </machine>
+            """;
+        Files.writeString(file, xml);
+        var display = loadMachine("pedestal").behavior().itemDisplay();
+        assertEquals(1, display.slot());
+        assertEquals(new Vec3(.875, 1.25, .75), display.offset(Direction.EAST));
+        assertEquals(.08, display.bob());
+        assertEquals(160, display.spinTicks());
+        assertTrue(display.emissive());
+        Files.writeString(file, xml.replace("exhibit/1", "exhibit/2"));
+        assertThrows(IllegalArgumentException.class,
+            () -> loadMachine("pedestal"));
+    }
+
+    @Test
     void invalidBindingsBoundsAndDuplicatesFailAtLoad() {
         for (var attrs : List.of("variable='$processors.test.flag'",
+            "variable='$processors.test.product' slot='invalid'",
+            "variable='$processors.test.product' mode='pedestal' spin-ticks='-1'",
+            "variable='$processors.test.product' mode='pedestal' bob='NaN'",
+            "variable='$processors.test.product' mode='unknown'",
             "variable='$processors.test.private_product'",
             "variable='$processors.test.missing'",
             "variable='$processors.missing.product'", "variable='product'",

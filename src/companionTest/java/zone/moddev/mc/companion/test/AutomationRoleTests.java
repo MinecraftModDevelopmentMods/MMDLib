@@ -12,8 +12,10 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 
+import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -23,6 +25,13 @@ import zone.moddev.mc.companion.CompanionMod;
 import zone.moddev.mc.companion.ProcessorEntity;
 import zone.moddev.mc.lib.api.automation.AddonCapabilities;
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
+import zone.moddev.mc.lib.api.automation.FilterControl;
+import zone.moddev.mc.lib.api.automation.ResourceType;
+import zone.moddev.mc.lib.api.capabilities.ItemDistribution;
+import zone.moddev.mc.lib.api.capabilities.ItemStorage;
+import zone.moddev.mc.lib.common.item.BasicFilterMenu;
+import zone.moddev.mc.lib.gui.runtime.AddonRow;
+import zone.moddev.mc.lib.gui.runtime.AddonSession;
 import zone.moddev.mc.lib.gui.runtime.AutomationNetwork;
 import zone.moddev.mc.lib.gui.runtime.MachineMenu;
 import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
@@ -30,6 +39,30 @@ import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
 @GameTestHolder(CompanionMod.ID)
 @PrefixGameTestTemplate(false)
 public final class AutomationRoleTests {
+    @GameTest(template = "empty")
+    public static void distributionPublishesAfterEveryDestinationIsReady(
+        GameTestHelper h) {
+        var first = new ItemStorage(2);
+        var second = new ItemStorage(1);
+        first.onChange(() -> {
+            first.onChange(() -> {
+            });
+            h.assertTrue(second.getStackInSlot(0).is(Items.COAL),
+                "Listener sees the complete batch");
+            first.setStackInSlot(1, new ItemStack(Items.DIAMOND));
+        });
+        var plan = ItemDistribution.plan(
+            java.util.List.of(new ItemStack(Items.STONE),
+                new ItemStack(Items.COAL)),
+            ItemDistribution.Destination.input(first, s -> s.is(Items.STONE)),
+            ItemDistribution.Destination.output(second)).orElseThrow();
+        h.assertTrue(
+            plan.commit() && !plan.commit()
+                && first.getStackInSlot(1).is(Items.DIAMOND),
+            "No later slot write overwrites a listener change");
+        h.succeed();
+    }
+
     private static ProcessorEntity place(GameTestHelper h) {
         var pos = h.absolutePos(new BlockPos(2, 2, 2));
         h.getLevel().setBlock(pos,
@@ -40,6 +73,168 @@ public final class AutomationRoleTests {
     private static void require(boolean condition, String message) {
         if (!condition)
             throw new AssertionError(message);
+    }
+
+    @GameTest(template = "empty")
+    public static void installedEditorExpiresWhenReplacedOrHidden(
+        GameTestHelper h) {
+        var inventory = place(h).automation;
+        var row = new AddonRow(inventory, inventory.index("tank_0"));
+        inventory.slots().setStackInSlot(row.slot(0),
+            new ItemStack(Items.BRICK));
+        var registries = h.getLevel().registryAccess();
+        var first = row.open(0, 1).orElseThrow();
+        var switchEditor = new AddonSession.Edit(1, "alternate", 0, "");
+        require(
+            first.apply(switchEditor, ItemStack.EMPTY, registries)
+                && !first.active()
+                && !first.apply(switchEditor, ItemStack.EMPTY, registries),
+            "An accepted editor switch rejects queued edits using the old handle");
+        var next = row.open(0, 2).orElseThrow();
+        require(
+            next.apply(new AddonSession.Edit(2, "fluid", 0, ""),
+                ItemStack.EMPTY, registries) && next.active(),
+            "An edit within the same editor keeps the handle");
+        var provider = AddonCapabilities.configuration(row.stack(0));
+        require(
+            next.apply(new AddonSession.Edit(2, "samples", 0, "sample"),
+                new ItemStack(Items.WATER_BUCKET), registries)
+                && "minecraft:water".equals(provider.configuration(row.stack(0))
+                    .getList("samples", Tag.TAG_STRING).getString(0)),
+            "The fluid grid samples water from a bucket on an item filter");
+        require(
+            next.apply(new AddonSession.Edit(2, "samples", 0, "clear"),
+                ItemStack.EMPTY, registries)
+                && provider.configuration(row.stack(0))
+                    .getList("samples", Tag.TAG_STRING).getString(0).isEmpty(),
+            "The secondary resource grid also accepts clear");
+        require(
+            next.apply(new AddonSession.Edit(2, "locked", 0, ""),
+                ItemStack.EMPTY, registries) && !next.active()
+                && row.open(0, 3).isEmpty(),
+            "An edit hiding configuration succeeds and closes the editor");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void heldEditorClosesOnChangedOrHiddenControls(
+        GameTestHelper h) {
+        var player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        net.neoforged.neoforge.network.registration.NetworkRegistry
+            .configureMockConnection(player.connection.getConnection());
+        player.setItemInHand(hand, new ItemStack(Items.BRICK));
+        BasicFilterMenu.openHeld(player, hand);
+        var first = (BasicFilterMenu) player.containerMenu;
+        require(
+            first.clickMenuButton(player, 0) && !first.stillValid(player)
+                && !first.clickMenuButton(player, 1),
+            "A different sample resource invalidates queued buttons");
+        player.closeContainer();
+        BasicFilterMenu.openHeld(player, hand);
+        var second = (BasicFilterMenu) player.containerMenu;
+        require(
+            second.clickMenuButton(player, 1) && !second.stillValid(player)
+                && AddonCapabilities
+                    .configuration(player.getItemInHand(hand)) == null,
+            "An edit hiding its own controls commits before closing");
+        player.closeContainer();
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void fluidSampleWithoutAnItemHasAFluidPreview(
+        GameTestHelper h) {
+        var data = new net.minecraft.nbt.CompoundTag();
+        var entries = new net.minecraft.nbt.ListTag();
+        entries.add(net.minecraft.nbt.StringTag.valueOf("minecraft:water"));
+        data.put("samples", entries);
+        var samples = new FilterControl.Samples("samples", 1,
+            ResourceType.FLUIDS) {
+            @Override
+            public ItemStack sampleDisplay(net.minecraft.nbt.CompoundTag config,
+                int index) {
+                return ItemStack.EMPTY;
+            }
+        };
+        var fluid = samples.sampleFluid(data, 0);
+        require(
+            fluid.getFluid() == Fluids.WATER && samples.sampleTooltip(data, 0)
+                .getFirst().equals(fluid.getHoverName()),
+            "No bucket still shows the fluid and names it in the tooltip");
+        require(
+            new FilterControl.Samples("samples", 1, ResourceType.FLUIDS)
+                .sampleDisplay(data, 0).is(Items.WATER_BUCKET),
+            "Prefer the normal bucket when available");
+        data.remove("samples");
+        require(samples.sampleFluid(data, 0).isEmpty(),
+            "A cleared sample has no fluid preview");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void directFilterHonoursSecondaryResource(GameTestHelper h) {
+        var a = place(h).automation;
+        int tank = a.index("tank_0");
+        var filter = new ItemStack(Items.BRICK);
+        require(a.slots()
+            .insertItem(AutomationInventory.addonSlot(tank, 0), filter, false)
+            .isEmpty(), "Multi-resource filter accepts the tank");
+        require(
+            !a.acceptsResource(tank, new FluidStack(Fluids.LAVA, 1000))
+                && a.acceptsResource(tank, new FluidStack(Fluids.WATER, 1000)),
+            "Direct filter applies its rule to the secondary resource");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void directFilterCoversOnlyItsInventory(GameTestHelper h) {
+        var a = place(h).automation;
+        var filter = new ItemStack(CompanionAddons.ITEM_FILTER.get());
+        var rule = filter.getCapability(AddonCapabilities.FILTER);
+        require(
+            rule != null
+                && filter.getCapability(AddonCapabilities.ADDON) == rule
+                && filter.getCapability(AddonCapabilities.TRANSFER) == null,
+            "Standalone filters register as passive add-ons");
+        var childOnly = new ItemStack(Items.PAPER);
+        require(!a.accepts(0, childOnly),
+            "FILTER alone cannot enter the top row");
+        var iron = new ItemStack(Items.IRON_INGOT);
+        var coal = new ItemStack(Items.COAL);
+        require(rule.edit(filter, "samples", 0, "sample", iron,
+            h.getLevel().registryAccess()), "Configure an iron whitelist");
+        require(
+            a.slots().insertItem(0, filter, false).isEmpty()
+                && !a.accepts(AutomationInventory.addonSlot(2, 0), filter)
+                && !a.filterSupported(0, 0),
+            "Only compatible groups accept it");
+        require(
+            a.acceptsResource(0, iron) && !a.acceptsResource(0, coal)
+                && a.acceptsResource(1, coal),
+            "Only this inventory is filtered");
+        var puller = new ItemStack(CompanionAddons.PULLER.get());
+        require(
+            a.slots().insertItem(1, puller, false).isEmpty()
+                && a.accepts(AutomationInventory.filterSlot(0, 1), childOnly)
+                && a.accepts(2, filter.copy()) && !a.accepts(2, puller.copy()),
+            "A direct filter leaves the transfer role free and a puller accepts child-only filters");
+        long generation = a.generation(0, 0);
+        long revision = a.revision(0, 0);
+        require(
+            a.edit(0, 0, generation, revision, "deny", 0, "", ItemStack.EMPTY,
+                h.getLevel().registryAccess()) && a.acceptsResource(0, coal)
+                && !a.acceptsResource(0, iron)
+                && a.generation(0, 0) == generation,
+            "An edit preserves the direct filter attachment and updates its rule");
+        require(
+            !a.edit(0, 0, generation, revision, "deny", 0, "", ItemStack.EMPTY,
+                h.getLevel().registryAccess()),
+            "Stale direct filter edit rejected");
+        a.slots().extractItem(0, 1, false);
+        require(a.acceptsResource(0, iron), "Removal restores access");
+        h.succeed();
     }
 
     @GameTest(template = "empty")
@@ -84,8 +279,16 @@ public final class AutomationRoleTests {
                 "Only one input pump per inventory");
         }
         int energy = AutomationInventory.addonSlot(6, 0);
+        require(
+            a.accepts(energy, new ItemStack(Items.CHARCOAL))
+                && !a.accepts(energy, new ItemStack(Items.FLINT)),
+            "Energy accepts passive modules but no filter capability");
         a.slots().setStackInSlot(energy,
             new ItemStack(CompanionAddons.IMPORT_RELAY.get()));
+        require(!a.filterSupported(6, 0)
+            && !a.accepts(AutomationInventory.filterSlot(6, 0),
+                new ItemStack(Items.FLINT)),
+            "No energy filter attachment");
         a.slots().setStackInSlot(energy + 1,
             new ItemStack(CompanionAddons.EXPORT_RELAY.get()));
         require(
@@ -131,6 +334,33 @@ public final class AutomationRoleTests {
         require(player.getInventory().countItem(puller.getItem()) == 1,
             "Refused addon stays with player");
         player.containerMenu = player.inventoryMenu;
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void unsupportedRelayRecoversOnceInEitherOrder(
+        GameTestHelper h) {
+        var a = place(h).automation;
+        var registries = h.getLevel().registryAccess();
+        var relay = CompanionAddons.IMPORT_RELAY.get();
+        var player = h.makeMockServerPlayerInLevel();
+        for (int bad = 0; bad < 2; bad++) {
+            var saved = a.save(registries);
+            var contents = saved.getCompound("groups")
+                .getCompound(a.group(6).id())
+                .getList("contents", Tag.TAG_COMPOUND);
+            contents.set(bad, new ItemStack(Items.FLINT).save(registries));
+            contents.set(1 - bad, new ItemStack(relay).save(registries));
+            a.load(saved, registries);
+            a.load(a.save(registries), registries);
+            a.recover(player);
+            a.recover(player);
+            require(
+                a.addon(6, bad).isEmpty() && a.addon(6, 1 - bad).is(relay)
+                    && player.getInventory().countItem(Items.FLINT) == bad + 1
+                    && player.getInventory().countItem(relay) == 0,
+                "An unsupported filter cannot claim a role or recover twice");
+        }
         h.succeed();
     }
 

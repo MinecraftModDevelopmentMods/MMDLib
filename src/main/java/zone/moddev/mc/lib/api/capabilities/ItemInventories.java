@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
 import java.util.function.IntUnaryOperator;
@@ -234,6 +235,11 @@ public final class ItemInventories implements ItemStore {
     }
 
     public IItemHandler view(IntFunction<IoMode> mode) {
+        return view(mode, (slot, stack) -> true);
+    }
+
+    public IItemHandler view(IntFunction<IoMode> mode,
+        BiPredicate<Integer, ItemStack> accepts) {
         return new IItemHandler() {
             private boolean valid(int slot) {
                 return slot >= 0 && slot < getSlots();
@@ -255,14 +261,14 @@ public final class ItemInventories implements ItemStore {
 
             public ItemStack insertItem(int slot, ItemStack stack,
                 boolean simulate) {
-                return valid(slot)
+                return valid(slot) && accepts.test(slot, stack)
                     ? port(slot).insertItem(localSlot(slot), stack, simulate)
                     : stack;
             }
 
             public ItemStack extractItem(int slot, int amount,
                 boolean simulate) {
-                return valid(slot)
+                return valid(slot) && accepts.test(slot, getStackInSlot(slot))
                     ? port(slot).extractItem(localSlot(slot), amount, simulate)
                     : ItemStack.EMPTY;
             }
@@ -274,7 +280,7 @@ public final class ItemInventories implements ItemStore {
             }
 
             public boolean isItemValid(int slot, ItemStack stack) {
-                return valid(slot)
+                return valid(slot) && accepts.test(slot, stack)
                     && port(slot).isItemValid(localSlot(slot), stack);
             }
         };

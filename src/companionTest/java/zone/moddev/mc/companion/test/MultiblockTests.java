@@ -580,6 +580,17 @@ public final class MultiblockTests {
         require(!player.canInteractWithBlock(pos, 4.0),
             "Fixture player is beyond controller reach");
         require(menu.stillValid(player), "Verified part supplies reach");
+        var previous = player.getChunkTrackingView();
+        try {
+            player.setChunkTrackingView(
+                net.minecraft.server.level.ChunkTrackingView.EMPTY);
+            require(
+                !zone.moddev.mc.lib.gui.runtime.ScreenRuntime.open(player,
+                    entity, socket(entity)),
+                "Do not send a menu without its controller chunk");
+        } finally {
+            player.setChunkTrackingView(previous);
+        }
         var forged = new MachineMenu(32, player.getInventory(), entity, 2L,
             player.blockPosition());
         require(!forged.stillValid(player), "Arbitrary nearby anchor refused");

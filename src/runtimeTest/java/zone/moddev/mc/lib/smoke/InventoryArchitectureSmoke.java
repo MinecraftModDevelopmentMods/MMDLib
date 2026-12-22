@@ -25,6 +25,7 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.material.Fluids;
 
 import net.neoforged.neoforge.common.crafting.DataComponentIngredient;
+import net.neoforged.neoforge.energy.IEnergyStorage;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.items.IItemHandler;
@@ -565,6 +566,12 @@ final class InventoryArchitectureSmoke {
             "ghost slot uses shared presentation without accepting real items");
     }
 
+    private static ResourceGroup<IEnergyStorage> energyInput() {
+        return new ResourceGroup<>("energy", Component.literal("Energy"),
+            0x334455, ResourceType.ENERGY, IoMode.INPUT, List.of(0), List.of(),
+            new SideConfig(IoMode.INPUT));
+    }
+
     static void recipeFilters(ServerLevel level) {
         var owner = owner(level);
         var storage = new ItemStorage(3).role(Role.INPUT, 0)
@@ -576,11 +583,8 @@ final class InventoryArchitectureSmoke {
             0x334455, ResourceType.FLUIDS, IoMode.BOTH, List.of(0), List.of(),
             new SideConfig(IoMode.BOTH));
         var energy = new EnergyBuffer(10000, 1000);
-        var power = new ResourceGroup<>("energy", Component.literal("Energy"),
-            0x334455, ResourceType.ENERGY, IoMode.INPUT, List.of(0), List.of(),
-            new SideConfig(IoMode.INPUT));
         var invalid = new MachineResources(owner, () -> Direction.NORTH)
-            .energy(power, energy);
+            .energy(energyInput(), energy);
         rejected(() -> invalid.recipeInputs(MachineRecipeTypeSmoke.GRINDING,
             "energy"), "requires items or fluids");
         var hidden = new ItemStorage(1).role(Role.INPUT, 0);
@@ -588,7 +592,7 @@ final class InventoryArchitectureSmoke {
             .recipeOnlyItems("hidden", hidden, 0)
             .recipeOnlyItems("output", storage, 1)
             .recipeOnlyItems("byproduct", storage, 2)
-            .recipeOnlyFluids("water", fluids, 0).energy(power, energy)
+            .recipeOnlyFluids("water", fluids, 0).energy(energyInput(), energy)
             .recipeInputs(MachineRecipeTypeSmoke.GRINDING,
                 Map.of("input", "hidden", "output", "output", "byproduct",
                     "byproduct", "water", "water", "energy", "energy"),
@@ -602,7 +606,7 @@ final class InventoryArchitectureSmoke {
             .items(items("input", IoMode.INPUT, 0), storage)
             .items(items("output", IoMode.OUTPUT, 1), storage)
             .items(items("byproduct", IoMode.OUTPUT, 2), storage)
-            .fluids(water, fluids).energy(power, energy)
+            .fluids(water, fluids).energy(energyInput(), energy)
             .recipeInputs(MachineRecipeTypeSmoke.GRINDING, "input", "water")
             .build();
         require(storage.isItemValid(0, new ItemStack(Items.COPPER_ORE)),
