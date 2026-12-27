@@ -80,13 +80,66 @@ class MaterialItemTagsTest {
     }
 
     @Test
-    void blockItemsGetNoPartTags() {
+    void tagsBlockPartsAsBlocksAndItems() {
         var files = MaterialItemTags
             .data(List.of(material("alpha:orichalcum")));
-        files.values()
-            .forEach(bytes -> assertFalse(
-                new String(bytes, StandardCharsets.UTF_8)
-                    .contains("alpha:orichalcum_block\""),
-                "blocks are tagged by their own data"));
+        for (var registry : List.of("block", "item")) {
+            var root = "data/c/tags/" + registry + "/";
+            assertEquals(List.of("alpha:orichalcum_bars"),
+                ids(tag(files, root + "bars/orichalcum.json")));
+            assertEquals(List.of("#c:bars/orichalcum"),
+                ids(tag(files, root + "bars.json")));
+            assertEquals(List.of("alpha:orichalcum_block"),
+                ids(tag(files, root + "storage_blocks/orichalcum.json")));
+            assertTrue(ids(tag(files, root + "plates.json"))
+                .contains("#c:plates/orichalcum"));
+            assertTrue(ids(tag(files, root + "ores.json"))
+                .contains("#c:ores/orichalcum"));
+            assertTrue(ids(tag(files, root + "ores_in_ground/netherrack.json"))
+                .contains("alpha:orichalcum_netherore"));
+            assertTrue(ids(
+                tag(files, "data/minecraft/tags/" + registry + "/slabs.json"))
+                .contains("alpha:orichalcum_slab"));
+        }
+        assertTrue(ids(tag(files, "data/minecraft/tags/block/climbable.json"))
+            .contains("alpha:orichalcum_ladder"));
+        assertFalse(
+            files.containsKey("data/minecraft/tags/item/climbable.json"),
+            "block-only tags stay off items");
+    }
+
+    @Test
+    void barsAreTaggedByMaterialName() {
+        var files = MaterialItemTags.data(List.of(material("basemetals:steel"),
+            material("othermod:aluminum")));
+        for (var registry : List.of("block", "item")) {
+            var root = "data/c/tags/" + registry + "/";
+            assertEquals(List.of("basemetals:steel_bars"),
+                ids(tag(files, root + "bars/steel.json")));
+            assertEquals(List.of("othermod:aluminum_bars"),
+                ids(tag(files, root + "bars/aluminum.json")));
+            assertEquals(List.of("#c:bars/aluminum", "#c:bars/steel"),
+                ids(tag(files, root + "bars.json")));
+        }
+    }
+
+    @Test
+    void tagsNothingWithoutMaterials() {
+        assertTrue(MaterialItemTags.data(List.of()).isEmpty(),
+            "vanilla content is left to its own tags");
+    }
+
+    @Test
+    void tagsToolsArmorAndGems() {
+        var files = MaterialItemTags
+            .data(List.of(material("alpha:orichalcum")));
+        assertTrue(ids(tag(files, "data/c/tags/item/tools/shear.json"))
+            .contains("alpha:orichalcum_shears"));
+        assertTrue(ids(tag(files, "data/c/tags/item/tools/mining_tool.json"))
+            .contains("alpha:orichalcum_crackhammer"));
+        assertTrue(ids(tag(files, "data/minecraft/tags/item/head_armor.json"))
+            .contains("alpha:orichalcum_helmet"));
+        assertTrue(ids(tag(files, "data/c/tags/item/gems.json"))
+            .contains("#c:gems/orichalcum"));
     }
 }

@@ -29,8 +29,8 @@ import zone.moddev.mc.lib.MMDLib;
 
 /**
  * An always-enabled data pack, {@code mmdlib_material_tags}, holding
- * {@link MaterialItemTags} for every loaded material. It sits at the bottom, so
- * datapacks can still replace any of those tags.
+ * {@link MaterialItemTags} (block and item tags) for every loaded material. It
+ * sits at the bottom, so datapacks can still replace any of those tags.
  */
 public final class MaterialTagPack extends AbstractPackResources {
     private final Map<String, byte[]> files;

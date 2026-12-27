@@ -2,6 +2,24 @@
 
 ## Unreleased — 2.1.0
 
+- The `mmdlib_material_tags` pack now tags block parts, as both block and
+  item tags, for every loaded material: `c:bars/<material>`,
+  `c:storage_blocks/<material>`, `c:storage_blocks/raw_<material>`,
+  `c:plates/<material>` and `c:ores/<material>` (each in its parent tag), plus
+  `c:ores_in_ground/stone`, `netherrack` or `end_stone` for ores. Each block
+  also gets its template's own block tags (such as `minecraft:slabs` and the
+  material's harvest tags). Template tags that vanilla also has as item tags
+  (slabs, stairs, walls, fences, fence gates, doors, trapdoors, buttons,
+  anvils) go on the block item too.
+- Only materials registered through MMDLib are tagged, under the material's
+  registered name: `basemetals:steel` fills `c:bars/steel`. Vanilla content
+  such as `minecraft:iron_bars` is not added; a mod that needs `c:bars/iron`
+  provides it.
+- Items gain `c:gems/<material>`, `minecraft:head_armor` (and the chest, leg
+  and foot equivalents, so armor reaches `c:armors`), and the `c:tools/*` tags:
+  `bow`, `crossbow`, `fishing_rod`, `shield`, `shear`, `mining_tool` for
+  crackhammers and `melee_weapon` for scythes.
+
 - **Breaking automation API change.** Update and recompile add-on providers.
   Replace `InventoryAddon.specification(stack)` with `resource(stack)` and
   register the transfer specification separately under `AddonCapabilities.TRANSFER`.
