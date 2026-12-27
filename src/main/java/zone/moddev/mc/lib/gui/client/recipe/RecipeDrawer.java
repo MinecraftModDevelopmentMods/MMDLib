@@ -12,6 +12,7 @@ import zone.moddev.mc.lib.gui.client.Drawer;
 import zone.moddev.mc.lib.gui.client.IconSprite;
 import zone.moddev.mc.lib.gui.client.MachineScreen;
 import zone.moddev.mc.lib.gui.drawer.DrawerDefinition;
+import zone.moddev.mc.lib.gui.layout.RecipeDrawerLayout;
 import zone.moddev.mc.lib.gui.layout.Rect;
 import zone.moddev.mc.lib.gui.layout.SideDrawerLayout;
 
@@ -24,6 +25,8 @@ public final class RecipeDrawer extends Drawer {
     private boolean open;
     private String groupKey = "";
     private int page;
+    private int scroll, scrollLimit;
+    private int horizontal, overflow;
     private RecipeCatalog.Group group;
     private List<RecipeCatalog.Group> groups = List.of();
     private Rect body = new Rect(0, 0, 0, 0);
@@ -57,6 +60,7 @@ public final class RecipeDrawer extends Drawer {
             ? catalog.initialGroup()
             : selection.key();
         page = selection.offset();
+        horizontal = scroll = 0;
         openLocal();
         open = true;
         layout();
@@ -68,8 +72,10 @@ public final class RecipeDrawer extends Drawer {
         group = groups.stream().filter(g -> g.key().equals(groupKey))
             .findFirst().orElse(groups.isEmpty() ? null : groups.getFirst());
         String next = group == null ? "" : group.key();
-        if (!next.equals(groupKey))
+        if (!next.equals(groupKey)) {
             page = 0;
+            horizontal = scroll = 0;
+        }
         groupKey = next;
         int width = 160;
         rowHeight = 24;
@@ -78,12 +84,28 @@ public final class RecipeDrawer extends Drawer {
                 width = Math.max(width, choice.presentation().width());
                 rowHeight = Math.max(rowHeight, choice.presentation().height());
             }
-        body = zone.moddev.mc.lib.gui.layout.RecipeDrawerLayout.body(edge(),
-            allocatedTabBounds(), screen.panelBounds(), screen.width,
-            screen.drawerBottom(), width, rowHeight);
-        pageSize = zone.moddev.mc.lib.gui.layout.RecipeDrawerLayout
-            .pageSize(body, rowHeight);
+        body = RecipeDrawerLayout.body(edge(), allocatedTabBounds(),
+            screen.panelBounds(), screen.width, screen.drawerBottom(), width,
+            rowHeight);
+        pageSize = RecipeDrawerLayout.pageSize(body, rowHeight);
         page = Math.clamp(page, 0, pages() - 1);
+        // The tallest choice sets page size, but shorter choices should
+        // never scroll through blank space.
+        scrollLimit = pageSize == 1 && group != null
+            && !group.choices().isEmpty()
+                ? RecipeDrawerLayout.scrollLimit(body,
+                    group.choices().get(page).presentation().height())
+                : 0;
+        scroll = Math.min(scroll, scrollLimit);
+        overflow = 0;
+        if (group != null) {
+            int end = Math.min(group.choices().size(), (page + 1) * pageSize);
+            int visible = content().width();
+            for (int i = page * pageSize; i < end; i++)
+                overflow = Math.max(overflow,
+                    group.choices().get(i).presentation().width() - visible);
+        }
+        horizontal = Math.min(horizontal, overflow);
     }
 
     private int pages() {
@@ -116,7 +138,12 @@ public final class RecipeDrawer extends Drawer {
         return new Rect(body.right() - 21, body.bottom() - 20, 16, 16);
     }
     private Rect content() {
-        return zone.moddev.mc.lib.gui.layout.RecipeDrawerLayout.content(body);
+        return RecipeDrawerLayout.content(body);
+    }
+
+    private Rect row(int index) {
+        return RecipeDrawerLayout.row(body, rowHeight, index, scroll,
+            horizontal, overflow);
     }
 
     public void renderForeground(GuiGraphics g, int mx, int my) {
@@ -153,9 +180,8 @@ public final class RecipeDrawer extends Drawer {
                         Component.translatable("screen.mmdlib.recipes.empty"),
                         content.x(), content.y(), 0xff555555, false);
                 for (int i = 0; i < choices.size(); i++) {
-                    var row = new Rect(content.x(), content.y() + i * rowHeight,
-                        content.width(), rowHeight);
-                    if (row.contains(mx, my))
+                    var row = row(i);
+                    if (content.contains(mx, my) && row.contains(mx, my))
                         g.fill(row.x(), row.y(), row.right(), row.bottom(),
                             0x3058bd98);
                     g.pose().pushPose();
@@ -168,6 +194,24 @@ public final class RecipeDrawer extends Drawer {
                 }
             } finally {
                 g.disableScissor();
+            }
+            if (overflow > 0) {
+                var track = RecipeDrawerLayout.horizontalTrack(body);
+                var thumb = RecipeDrawerLayout.horizontalThumb(body, horizontal,
+                    overflow);
+                g.fill(track.x(), track.y() + 1, track.right(),
+                    track.bottom() - 1, 0xff9fa9a2);
+                g.fill(thumb.x(), thumb.y() + 1, thumb.right(),
+                    thumb.bottom() - 1, 0xff596963);
+            }
+            if (scrollLimit > 0) {
+                int height = content.height();
+                int thumb = Math.min(height,
+                    Math.max(4, height * height / (height + scrollLimit)));
+                int y = content.y()
+                    + (int) ((long) scroll * (height - thumb) / scrollLimit);
+                g.fill(content.right(), y, content.right() + 2, y + thumb,
+                    0xff596963);
             }
         } finally {
             g.disableScissor();
@@ -218,14 +262,18 @@ public final class RecipeDrawer extends Drawer {
             else if (nextGroup().contains(x, y))
                 changeGroup(1);
             else if (previousPage().contains(x, y))
-                page = Math.max(0, page - 1);
+                changePage(-1);
             else if (nextPage().contains(x, y))
-                page = Math.min(pages() - 1, page + 1);
+                changePage(1);
+            else if (overflow > 0
+                && RecipeDrawerLayout.horizontalTrack(body).contains(x, y))
+                horizontal = RecipeDrawerLayout.horizontalOffset(body, x,
+                    overflow);
             else if (content().contains(x, y)) {
                 var choices = visibleRecipes();
-                int row = (int) (y - content().y()) / rowHeight;
-                if (row < choices.size()
-                    && catalog.select(group, choices.get(row)))
+                int index = (int) (y - row(0).y()) / rowHeight;
+                if (index < choices.size()
+                    && catalog.select(group, choices.get(index)))
                     close();
             }
         }
@@ -239,15 +287,35 @@ public final class RecipeDrawer extends Drawer {
             .get(Math.floorMod(groups.indexOf(group) + delta, groups.size()))
             .key();
         page = 0;
+        horizontal = scroll = 0;
     }
+
+    private void changePage(int delta) {
+        int next = Math.clamp(page + delta, 0, pages() - 1);
+        if (next != page) {
+            page = next;
+            horizontal = scroll = 0;
+        }
+    }
+
     public boolean scroll(double x, double y, double amount) {
         if (!open)
             return false;
         layout();
         if (!open || !body.contains(x, y))
             return false;
-        page = Math.clamp(page + (amount > 0 ? -1 : amount < 0 ? 1 : 0), 0,
-            pages() - 1);
+        int direction = amount > 0 ? -1 : amount < 0 ? 1 : 0;
+        if (overflow > 0
+            && net.minecraft.client.gui.screens.Screen.hasShiftDown()) {
+            horizontal = Math.clamp(horizontal + direction * 18, 0, overflow);
+            return true;
+        }
+        int step = Math.clamp(content().height() / 2, 1, 18);
+        int next = Math.clamp(scroll + direction * step, 0, scrollLimit);
+        if (next != scroll)
+            scroll = next;
+        else
+            changePage(direction);
         remember(true, selection());
         return true;
     }
@@ -260,10 +328,16 @@ public final class RecipeDrawer extends Drawer {
                 .of(Component.translatable("screen.mmdlib.recipes.title"));
         else if (open && content().contains(x, y)) {
             var choices = visibleRecipes();
-            int row = (y - content().y()) / rowHeight;
-            if (row < choices.size())
-                lines = choices.get(row).presentation().tooltip(
-                    x - content().x(), y - content().y() - row * rowHeight);
+            int index = (y - row(0).y()) / rowHeight;
+            if (index < choices.size()) {
+                var bounds = row(index);
+                lines = choices.get(index).presentation()
+                    .tooltip(x - bounds.x(), y - bounds.y());
+            }
+        } else if (open && overflow > 0
+            && RecipeDrawerLayout.horizontalTrack(body).contains(x, y)) {
+            lines = List
+                .of(Component.translatable("screen.mmdlib.recipes.pan"));
         } else if (open
             && (previousGroup().contains(x, y) || nextGroup().contains(x, y))) {
             lines = List

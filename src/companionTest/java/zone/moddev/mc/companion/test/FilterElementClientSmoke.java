@@ -306,9 +306,13 @@ final class FilterElementClientSmoke {
             fragment.click(sampleBounds.x() + 1, sampleBounds.y() + 1, 0);
             require(submittedSample == 4 && submittedValue.equals("sample"),
                 "Custom geometry selects sample index");
+            require(fragment.release(-1, -1, 0),
+                "Sample release outside the editor must not drop the carried stack");
             fragment.click(sampleBounds.x() + 1, sampleBounds.y() + 1, 1);
             require(submittedSample == 4 && submittedValue.equals("clear"),
                 "Custom geometry preserves clearing");
+            require(fragment.release(500, 500, 1),
+                "Clear release must not reach inventory slots");
             submittedSample = -1;
             fragment.click(sampleBounds.x() - 1, sampleBounds.y() + 1, 0);
             require(submittedSample == -1, "Sample gaps do not submit edits");

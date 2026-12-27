@@ -26,7 +26,7 @@ public final class CompanionAddons {
         .create(Registries.ITEM, CompanionMod.ID);
     public static final DeferredHolder<Item, Item> RECOVERY_CAPSULE = ITEMS
         .register("recovery_capsule", RecoveryCapsuleItem::new);
-    private static final Map<DeferredHolder<Item, Item>, InventoryAddon> ADDONS = new LinkedHashMap<>();
+    private static final Map<DeferredHolder<Item, Item>, AddonSpec> ADDONS = new LinkedHashMap<>();
     private static final Map<DeferredHolder<Item, Item>, InventoryFilter> FILTERS = new LinkedHashMap<>();
     public static final FilterWidgetType<Boolean> TAG_MODE = FilterWidgetType
         .register(CompanionMod.id("tag_mode"),
@@ -62,7 +62,7 @@ public final class CompanionAddons {
             () -> new Item(new Item.Properties().stacksTo(1)));
         var spec = new AddonSpec(CompanionMod.id(name), type, direction, batch,
             interval, cost, filters);
-        ADDONS.put(item, stack -> spec);
+        ADDONS.put(item, spec);
         return item;
     }
 
@@ -147,10 +147,18 @@ public final class CompanionAddons {
     }
 
     public static void capabilities(RegisterCapabilitiesEvent event) {
-        ADDONS.forEach((item, provider) -> event.registerItem(
-            AddonCapabilities.ADDON, (stack, context) -> provider, item.get()));
-        FILTERS.forEach(
-            (item, provider) -> event.registerItem(AddonCapabilities.FILTER,
-                (stack, context) -> provider, item.get()));
+        ADDONS.forEach((item, spec) -> {
+            InventoryAddon addon = stack -> spec.resource();
+            event.registerItem(AddonCapabilities.ADDON,
+                (stack, context) -> addon, item.get());
+            event.registerItem(AddonCapabilities.TRANSFER,
+                (stack, context) -> spec, item.get());
+        });
+        FILTERS.forEach((item, provider) -> {
+            event.registerItem(AddonCapabilities.ADDON,
+                (stack, context) -> provider, item.get());
+            event.registerItem(AddonCapabilities.FILTER,
+                (stack, context) -> provider, item.get());
+        });
     }
 }

@@ -1,0 +1,6 @@
+<machine xmlns="https://moddev.zone/mmdlib/machine" version="1"
+         extends="mmdlib_companion:battery_workshop" name="Paid Energy Output">
+  <automation>
+    <port group="energy" mode="output" sides="bottom"/>
+  </automation>
+</machine>

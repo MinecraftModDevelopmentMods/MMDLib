@@ -43,6 +43,8 @@ public final class MachineContent {
     public static final net.minecraft.tags.TagKey<Item> PICKUP_TOOLS = net.minecraft.tags.TagKey
         .create(Registries.ITEM,
             ResourceLocation.parse("mmdlib:machine_pickup_tools"));
+    public static final ResourceLocation PACKAGE = ResourceLocation
+        .parse("mmdlib:machine_package");
     public static final ResourceLocation RECOVERY = ResourceLocation
         .parse("mmdlib:machine_recovery_capsule");
     private static Map<ResourceLocation, MachineDefinition> definitions = Map
@@ -100,6 +102,12 @@ public final class MachineContent {
         bus.addListener(MachineResourcePack::register);
         NeoForge.EVENT_BUS.addListener(GeneratedMachineRecipes::register);
         NeoForge.EVENT_BUS.addListener(MachineItemInteractions::secondaryUse);
+        NeoForge.EVENT_BUS.addListener(
+            net.neoforged.bus.api.EventPriority.LOWEST,
+            MachineExtensionBlock::redirectBreak);
+        NeoForge.EVENT_BUS.addListener(
+            net.neoforged.bus.api.EventPriority.LOWEST,
+            BlockItemInteraction::route);
     }
 
     public static Map<ResourceLocation, MachineDefinition> definitions() {
@@ -249,9 +257,13 @@ public final class MachineContent {
                     () -> entities.get(id), definition);
                 helper.register(id, block);
                 blocks.put(id, block);
+                for (var extension : definition.behavior().extensions())
+                    helper.register(extension.block(),
+                        new MachineExtensionBlock(id, extension));
             }));
         event.register(Registries.ITEM, helper -> {
             helper.register(RECOVERY, new MachineRecoveryItem());
+            helper.register(PACKAGE, new MachinePackageItem());
             blocks.forEach((id, block) -> {
                 var item = new DefinedMachineItem(block, definitions.get(id));
                 helper.register(id, item);
@@ -290,20 +302,29 @@ public final class MachineContent {
             validateResources(definition);
         for (var entry : entities.entrySet()) {
             var type = entry.getValue();
+            var machine = definitions.get(entry.getKey());
+            if (machine.behavior().automation().declared()) {
+                MachinePorts.register(event, machine);
+                if (machine.behavior().automation().explicitController())
+                    continue;
+            }
             // Manual component sockets remain available to menus, not pipes.
             if (definitions.get(entry.getKey()).slots().stream().anyMatch(
                 slot -> slot.role().canInsert() || slot.role().canExtract()))
                 event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, type,
-                    (entity,
-                        side) -> entity.items.view(index -> entity.resources
-                            .automation().mode(ResourceType.ITEMS,
-                                entity.items.address(index).inventory(),
-                                entity.items.address(index).slot(), side)));
+                    (entity, side) -> entity.items.view(
+                        index -> entity.resources.automation().mode(
+                            ResourceType.ITEMS,
+                            entity.items.address(index).inventory(),
+                            entity.items.address(index).slot(), side),
+                        entity.ports::acceptsItem));
             event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, type,
                 (entity, side) -> entity.fluids.getTanks() == 0
                     ? null
-                    : entity.fluids.view(index -> entity.resources.automation()
-                        .mode(ResourceType.FLUIDS, index, side)));
+                    : entity.fluids.view(
+                        index -> entity.resources.automation()
+                            .mode(ResourceType.FLUIDS, index, side),
+                        entity.ports::acceptsFluid));
             event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, type,
                 DefinedMachineEntity::energyCapability);
         }

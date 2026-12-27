@@ -74,8 +74,7 @@ public final class MachineShapeState {
         return snapshot.getOrDefault(facing, Shapes.block());
     }
 
-    private static Map<Direction, VoxelShape> rotate(
-        MachineBehavior.Shape shape) {
+    static Map<Direction, VoxelShape> rotate(MachineBehavior.Shape shape) {
         var result = new EnumMap<Direction, VoxelShape>(Direction.class);
         for (var facing : Direction.values()) {
             var first = zone.moddev.mc.lib.machine.definition.MachineFacing

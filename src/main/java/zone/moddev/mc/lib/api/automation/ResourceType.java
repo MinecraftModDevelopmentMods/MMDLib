@@ -49,6 +49,11 @@ public final class ResourceType<T> {
         return id;
     }
 
+    /** Energy carries no filterable item or fluid variant. */
+    public boolean supportsFilters() {
+        return this != ENERGY;
+    }
+
     public Class<T> handlerType() {
         return handlerType;
     }

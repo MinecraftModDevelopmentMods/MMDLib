@@ -1,0 +1,13 @@
+<machine xmlns="https://moddev.zone/mmdlib/machine" version="1"
+         extends="mmdlib_companion:test/portable" name="Portable with Optional Panel">
+  <extensions>
+    <extension id="panel" offset="0 0 1" rotate="false"
+               required-for-placement="false" auto-repair="false">
+      <appearance invisible="true"/>
+      <shapes>
+        <shape id="base" bounds="0 0 0 16 3 16" when="$processors.portable.contents == 0"/>
+        <shape id="filled" bounds="0 0 0 16 16 16" when="$processors.portable.contents &gt; 0"/>
+      </shapes>
+    </extension>
+  </extensions>
+</machine>

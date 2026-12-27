@@ -27,6 +27,21 @@ public final class SideConfig {
     private final EnumMap<RelativeFace, IoMode> modes = new EnumMap<>(
         RelativeFace.class);
     private int disabledFaces;
+    private int excluded;
+    private boolean fixed;
+
+    /** Bind the immutable machine policy before exposing this configuration. */
+    public SideConfig constrain(Set<RelativeFace> unavailable,
+        boolean configurable) {
+        disabledFaces(unavailable);
+        excluded |= disabledFaces;
+        fixed |= !configurable;
+        return this;
+    }
+
+    public boolean configurable() {
+        return !fixed;
+    }
     private Runnable onChange = () -> {
     };
 
@@ -51,19 +66,25 @@ public final class SideConfig {
     }
 
     /**
-     * Machine policy, independent of saved player modes. Re-enabled faces stay
-     * disabled.
+     * Re-enabled configurable faces stay disabled. Fixed faces resume their
+     * declared mode because a player cannot set it again.
      */
     public SideConfig disabledFaces(Set<RelativeFace> faces) {
-        int next = FaceMask.of(faces);
+        int next = excluded | FaceMask.of(faces);
         if (next != disabledFaces) {
             disabledFaces = next;
-            for (var face : RelativeFace.values())
-                if (!faceAvailable(face))
-                    modes.put(face, IoMode.DISABLED);
+            if (!fixed)
+                for (var face : RelativeFace.values())
+                    if (!faceAvailable(face))
+                        modes.put(face, IoMode.DISABLED);
             onChange.run();
         }
         return this;
+    }
+
+    /** Definition-time exclusions, independent of temporary machine state. */
+    public int excludedFaceMask() {
+        return excluded;
     }
 
     public int disabledFaceMask() {
@@ -83,7 +104,7 @@ public final class SideConfig {
      * Sets the mode of {@code face}, running the change callback if it changed.
      */
     public SideConfig set(RelativeFace face, IoMode mode) {
-        if (!faceAvailable(face))
+        if (fixed || !faceAvailable(face))
             return this;
         if (modes.put(face, mode) != mode)
             onChange.run();
@@ -94,8 +115,8 @@ public final class SideConfig {
      * Advances one face to its next mode, as a side-configuration button does.
      */
     public IoMode cycle(RelativeFace face) {
-        if (!faceAvailable(face))
-            return IoMode.DISABLED;
+        if (fixed || !faceAvailable(face))
+            return get(face);
         IoMode next = get(face).next();
         set(face, next);
         return next;
@@ -122,6 +143,8 @@ public final class SideConfig {
      * the callback.
      */
     public void copyFrom(SideConfig other) {
+        if (fixed)
+            return;
         for (var face : RelativeFace.values())
             modes.put(face,
                 faceAvailable(face) ? other.get(face) : IoMode.DISABLED);

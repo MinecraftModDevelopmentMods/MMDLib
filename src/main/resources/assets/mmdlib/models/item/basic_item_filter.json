@@ -1,0 +1,7 @@
+{
+  "parent": "mmdlib:item/basic_filter",
+  "textures": {
+    "stripe": "minecraft:block/gold_block",
+    "outer": "#stripe"
+  }
+}

@@ -5,9 +5,12 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
+import zone.moddev.mc.lib.api.capabilities.EnergyBuffer;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
 import zone.moddev.mc.lib.api.capabilities.SideConfig;
@@ -27,6 +30,75 @@ public final class ResourceGroup<T> {
     private final SideConfig sides;
     private final String definitionKey;
     private String inventory = "";
+    private String endpoint = "";
+    private EnergyBuffer energySource;
+
+    /** Identify the backing buffer even when a sided view wraps it. */
+    public ResourceGroup<T> energySource(EnergyBuffer buffer) {
+        if (type != ResourceType.ENERGY || port != null)
+            throw new IllegalStateException("Expected an unbound energy group");
+        energySource = Objects.requireNonNull(buffer);
+        return this;
+    }
+
+    boolean exportsFrom(EnergyBuffer buffer) {
+        return buffer != null && energySource == buffer;
+    }
+    private Supplier<BlockPos> origin;
+    private java.util.function.BooleanSupplier available = () -> true;
+
+    public ResourceGroup<T> location(Supplier<BlockPos> origin,
+        java.util.function.BooleanSupplier available) {
+        if (port != null)
+            throw new IllegalStateException("Already bound");
+        this.origin = Objects.requireNonNull(origin);
+        this.available = Objects.requireNonNull(available);
+        return this;
+    }
+
+    public BlockPos origin(BlockPos controller) {
+        return origin == null ? controller : origin.get();
+    }
+
+    void bindOwner(BlockEntity owner) {
+        var policy = available;
+        available = () -> zone.moddev.mc.lib.api.capabilities.MachineCapabilities
+            .available(owner) && policy.getAsBoolean();
+    }
+
+    public boolean available() {
+        return available.getAsBoolean();
+    }
+    private String source;
+    private boolean addons = true;
+
+    public boolean addonsEnabled() {
+        return addons;
+    }
+
+    public ResourceGroup<T> addons(boolean enabled) {
+        if (port != null)
+            throw new IllegalStateException("Already bound");
+        addons = enabled;
+        return this;
+    }
+
+    /**
+     * Empty for the controller. An extension has its own automation settings.
+     */
+    public String endpoint() {
+        return endpoint;
+    }
+    public String sourceId() {
+        return source == null ? id : source;
+    }
+    public ResourceGroup<T> endpoint(String endpoint, String source) {
+        if (port != null)
+            throw new IllegalStateException("Already bound");
+        this.endpoint = Objects.requireNonNull(endpoint);
+        this.source = Objects.requireNonNull(source);
+        return this;
+    }
     private Function<Direction, T> port;
     private Supplier<Direction> facing = () -> Direction.NORTH;
 
@@ -79,7 +151,11 @@ public final class ResourceGroup<T> {
     }
 
     public String definitionKey() {
-        return definitionKey;
+        return source == null
+            ? definitionKey
+            : definitionKey + "/"
+                + Integer.toHexString(Objects.hash(endpoint, source,
+                    sides.excludedFaceMask(), sides.configurable(), addons));
     }
 
     public Component name() {
@@ -136,6 +212,8 @@ public final class ResourceGroup<T> {
      * machine rotation.
      */
     public IoMode mode(Direction side) {
+        if (!available())
+            return IoMode.DISABLED;
         return intersect(supported,
             side == null ? IoMode.BOTH : sides.mode(facing.get(), side));
     }
@@ -143,6 +221,12 @@ public final class ResourceGroup<T> {
     public boolean supports(IoMode mode) {
         return (!mode.canInsert() || supported.canInsert())
             && (!mode.canExtract() || supported.canExtract());
+    }
+
+    public boolean supports(RelativeFace face, IoMode mode) {
+        return supports(mode)
+            && (sides.configurable() && sides.faceAvailable(face)
+                || sides.get(face) == mode);
     }
 
     public IoMode next(IoMode current, boolean reverse) {
@@ -159,7 +243,8 @@ public final class ResourceGroup<T> {
      * accidentally.
      */
     public boolean cycle(RelativeFace face, IoMode expected, boolean reverse) {
-        if (!sides.faceAvailable(face) || sides.get(face) != expected)
+        if (!sides.configurable() || !sides.faceAvailable(face)
+            || sides.get(face) != expected)
             return false;
         sides.set(face, next(expected, reverse));
         return true;

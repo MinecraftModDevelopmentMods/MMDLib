@@ -86,7 +86,7 @@ public final class ScreenLoader {
             ScreenFillGenerator.UNAVAILABLE, tags);
     }
 
-    private record Definitions(Map<ResourceLocation, ScreenReader.Node> nodes,
+    record Definitions(Map<ResourceLocation, ScreenReader.Node> nodes,
         Map<ResourceLocation, ClassLoader> loaders) {
     }
 
@@ -96,10 +96,15 @@ public final class ScreenLoader {
 
     private static Definitions discover(List<SourceRoot> sources,
         ScreenTags tags) {
+        return discover(sources, SECTION, tags.schema());
+    }
+
+    static Definitions discover(List<SourceRoot> sources, String section,
+        javax.xml.validation.Schema schema) {
         var definitions = new TreeMap<ResourceLocation, ScreenReader.Node>();
         var loaders = new TreeMap<ResourceLocation, ClassLoader>();
         for (var source : sources) {
-            var folder = source.root().resolve(SECTION);
+            var folder = source.root().resolve(section);
             if (!Files.isDirectory(folder))
                 continue;
             try (var files = Files.walk(folder)) {
@@ -107,17 +112,17 @@ public final class ScreenLoader {
                     .filter(ScreenLoader::isXml).sorted().toList()) {
                     var id = id(source.namespace(), folder, file);
                     try (var input = Files.newInputStream(file)) {
-                        var definition = ScreenReader.parse(file.toString(),
-                            input, tags);
+                        var definition = ScreenReader.parseTree(file.toString(),
+                            input, schema);
                         if (definitions.putIfAbsent(id, definition) != null)
-                            throw new IllegalArgumentException(
-                                "Duplicate screen " + id + ": " + file);
+                            throw new IllegalArgumentException("Duplicate "
+                                + section + " " + id + ": " + file);
                         loaders.put(id, source.classLoader());
                     }
                 }
             } catch (IOException ex) {
                 throw new UncheckedIOException(
-                    "Cannot read screens in " + folder, ex);
+                    "Cannot read " + section + " in " + folder, ex);
             }
         }
         return new Definitions(definitions, loaders);

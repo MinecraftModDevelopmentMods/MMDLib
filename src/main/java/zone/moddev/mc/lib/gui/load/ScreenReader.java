@@ -46,15 +46,11 @@ public final class ScreenReader {
     /**
      * Reads one screen file.
      *
-     * @param id
-     *            the screen ID, from the file's path
-     * @param source
-     *            names the file in error messages
-     * @throws ScreenException
-     *             if the file is not well-formed, breaks the schema, or fails a
-     *             check
-     * @throws IOException
-     *             if the stream cannot be read
+     * @param id the screen ID, from the file's path
+     * @param source names the file in error messages
+     * @throws ScreenException if the file is not well-formed, breaks the
+     *             schema, or fails a check
+     * @throws IOException if the stream cannot be read
      */
     public static Screen read(ResourceLocation id, String source,
         InputStream input) throws IOException {
@@ -135,8 +131,8 @@ public final class ScreenReader {
         return parseTree(source, input, null);
     }
 
-    private static Node parseTree(String source, InputStream input,
-        Schema schema) throws IOException {
+    static Node parseTree(String source, InputStream input, Schema schema)
+        throws IOException {
         try {
             var factory = SAXParserFactory.newInstance();
             factory.setNamespaceAware(true);

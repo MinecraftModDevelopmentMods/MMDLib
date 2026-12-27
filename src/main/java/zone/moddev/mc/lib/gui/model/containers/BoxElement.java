@@ -62,7 +62,11 @@ public class BoxElement implements Element {
         var result = new java.util.IdentityHashMap<Element, Rect>();
         int innerW = bounds.width() - 2 * padding,
             innerH = bounds.height() - 2 * padding,
-            used = spacing * Math.max(0, children.size() - 1), spacers = 0;
+            used = spacing
+                * Math.max(0,
+                    (int) children.stream()
+                        .filter(child -> !child.collapsed(text)).count() - 1),
+            spacers = 0;
         var sizes = new java.util.ArrayList<int[]>();
         for (var child : children) {
             var size = ElementLayouts.size(child, text);
@@ -75,6 +79,10 @@ public class BoxElement implements Element {
             position = padding, spacerIndex = 0;
         for (int i = 0; i < children.size(); i++) {
             var child = children.get(i);
+            if (child.collapsed(text)) {
+                result.put(child, new Rect(0, 0, 0, 0));
+                continue;
+            }
             var size = sizes.get(i);
             int main = vertical ? size[1] : size[0];
             if (child.spacer())

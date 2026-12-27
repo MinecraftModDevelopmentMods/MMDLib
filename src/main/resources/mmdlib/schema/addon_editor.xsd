@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns="https://moddev.zone/mmdlib/addon-editor"
+           targetNamespace="https://moddev.zone/mmdlib/addon-editor"
+           elementFormDefault="qualified">
+  <xs:complexType name="box">
+    <xs:choice minOccurs="1" maxOccurs="128">
+      <xs:element ref="row"/>
+      <xs:element ref="column"/>
+      <xs:element ref="include"/>
+      <xs:element ref="toggle"/>
+      <xs:element ref="samples"/>
+      <xs:element ref="dye-palette"/>
+    </xs:choice>
+    <xs:attribute name="id" type="xs:string" use="required"/>
+  </xs:complexType>
+  <xs:element name="row" type="box"/>
+  <xs:element name="column" type="box"/>
+  <xs:element name="include">
+    <xs:complexType>
+      <xs:attribute name="ref" type="xs:string" use="required"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="toggle">
+    <xs:complexType>
+      <xs:attribute name="id" type="xs:string" use="required"/>
+      <xs:attribute name="icon" type="xs:string" use="required"/>
+      <xs:attribute name="selected-icon" type="xs:string" use="required"/>
+      <xs:attribute name="label" type="xs:string" use="required"/>
+      <xs:attribute name="selected-label" type="xs:string" use="required"/>
+      <xs:attribute name="width" type="xs:positiveInteger" default="14"/>
+      <xs:attribute name="height" type="xs:positiveInteger" default="14"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="samples">
+    <xs:complexType>
+      <xs:attribute name="id" type="xs:string" use="required"/>
+      <xs:attribute name="resource" type="xs:string" use="required"/>
+      <xs:attribute name="count" type="xs:positiveInteger" use="required"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="dye-palette">
+    <xs:complexType>
+      <xs:attribute name="id" type="xs:string" use="required"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import zone.moddev.mc.lib.api.automation.AutomationInventory;
 import zone.moddev.mc.lib.api.capabilities.ItemInventories;
 import zone.moddev.mc.lib.gui.ElementAction;
 import zone.moddev.mc.lib.gui.ElementActions;
@@ -31,6 +32,7 @@ import zone.moddev.mc.lib.gui.model.Element;
 import zone.moddev.mc.lib.gui.model.containers.NavigableElement;
 import zone.moddev.mc.lib.gui.model.containers.SelectiveContainer;
 import zone.moddev.mc.lib.gui.model.elements.SlotElement;
+import zone.moddev.mc.lib.gui.runtime.component.BuiltinMenuComponents;
 import zone.moddev.mc.lib.gui.runtime.component.InventoryAccess;
 import zone.moddev.mc.lib.gui.runtime.component.MenuComponentRegistry;
 import zone.moddev.mc.lib.gui.runtime.component.MenuComponents;
@@ -56,10 +58,26 @@ public class MachineMenu extends AbstractContainerMenu {
     private final Map<Integer, Object> values = new HashMap<>();
     private final ScreenHost host;
     private final net.minecraft.core.BlockPos interactionAnchor;
+    net.minecraft.core.BlockPos interactionAnchor() {
+        return interactionAnchor;
+    }
     private final String interactionIdentity;
     private final Player owner;
     private final MenuComponents components;
     private final MenuSlots nativeSlots = new MenuSlots();
+
+    /**
+     * Look up the hovered add-on by identity. Identical stacks can have
+     * different filters.
+     */
+    public ItemStack attachedFilter(ItemStack stack) {
+        var drawer = components().get(BuiltinMenuComponents.AUTOMATION);
+        if (drawer != null && drawer.open())
+            for (int c = 0; c < AutomationInventory.COLUMNS; c++)
+                if (drawer.addon(drawer.selected(), c) == stack)
+                    return drawer.filter(drawer.selected(), c);
+        return ItemStack.EMPTY;
+    }
 
     public MenuComponents components() {
         return components;

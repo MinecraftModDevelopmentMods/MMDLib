@@ -64,6 +64,7 @@ configurations {
 
 dependencies {
     // Optional equipment discovery; neither bundled nor a transitive runtime requirement.
+    compileOnly "maven.modrinth:jade:${jade_version}"
     compileOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}:api"
     // Optional JEI integration: compiled against the API only, never bundled or required.
     compileOnly "mezz.jei:jei-1.21.1-common-api:${jei_version}"

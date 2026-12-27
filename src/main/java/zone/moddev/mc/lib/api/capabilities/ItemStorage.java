@@ -66,6 +66,12 @@ public class ItemStorage extends PlannedItemHandler implements ItemStore {
     private final Predicate<ItemStack>[] filters;
 
     private final Predicate<ItemStack>[] insertionRules;
+    private final Predicate<ItemStack>[] automationRules;
+
+    /** Applies only to external views, never to internal processing. */
+    public void automationRule(int slot, Predicate<ItemStack> rule) {
+        automationRules[checked(slot)] = rule;
+    }
 
     private Runnable onChange = () -> {
     };
@@ -232,6 +238,18 @@ public class ItemStorage extends PlannedItemHandler implements ItemStore {
      */
     public void markChanged() {
         revision++;
+        publishChange();
+    }
+
+    // ItemDistribution has already checked capacity, reservations and the store
+    // revision.
+    // Advance all destination revisions before any observer can run.
+    void applyDistribution(int slot, ItemStack stack) {
+        stacks.set(checked(slot), stack);
+        revision++;
+    }
+
+    void publishChange() {
         changes.changed();
         onChange.run();
     }
@@ -247,6 +265,8 @@ public class ItemStorage extends PlannedItemHandler implements ItemStore {
         limits = new int[size];
         filters = new Predicate[size];
         insertionRules = new Predicate[size];
+        automationRules = new Predicate[size];
+        Arrays.fill(automationRules, (Predicate<ItemStack>) stack -> true);
         slotIds = new String[size];
         Arrays.fill(roles, Role.STORAGE);
         Arrays.fill(limits, Item.ABSOLUTE_MAX_STACK_SIZE);
@@ -409,7 +429,8 @@ public class ItemStorage extends PlannedItemHandler implements ItemStore {
             public ItemStack insertItem(int slot, ItemStack stack,
                 boolean simulate) {
                 if (!inRange(slot) || !roles[slot].canInsert()
-                    || !mode.apply(slot).canInsert())
+                    || !mode.apply(slot).canInsert()
+                    || !automationRules[slot].test(stack))
                     return stack;
                 return ItemStorage.this.insertItem(slot, stack, simulate);
             }
@@ -418,7 +439,8 @@ public class ItemStorage extends PlannedItemHandler implements ItemStore {
             public ItemStack extractItem(int slot, int amount,
                 boolean simulate) {
                 if (!inRange(slot) || !roles[slot].canExtract()
-                    || !mode.apply(slot).canExtract())
+                    || !mode.apply(slot).canExtract()
+                    || !automationRules[slot].test(getStackInSlot(slot)))
                     return ItemStack.EMPTY;
                 return ItemStorage.this.extractItem(slot, amount, simulate);
             }
@@ -432,6 +454,7 @@ public class ItemStorage extends PlannedItemHandler implements ItemStore {
             public boolean isItemValid(int slot, ItemStack stack) {
                 return inRange(slot) && roles[slot].canInsert()
                     && mode.apply(slot).canInsert()
+                    && automationRules[slot].test(stack)
                     && ItemStorage.this.isItemValid(slot, stack);
             }
         };

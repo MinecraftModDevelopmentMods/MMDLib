@@ -24,6 +24,7 @@ import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.ItemInventories;
 import zone.moddev.mc.lib.api.capabilities.ItemStorage;
 import zone.moddev.mc.lib.api.capabilities.ItemStore;
+import zone.moddev.mc.lib.api.capabilities.MachineCapabilities;
 import zone.moddev.mc.lib.api.capabilities.Role;
 import zone.moddev.mc.lib.machine.inventory.ItemGroup;
 import zone.moddev.mc.lib.machine.inventory.MachineInventory;
@@ -84,7 +85,14 @@ public final class MachineResources {
         EnergyBuffer storage) {
         check(group, 1, index -> Role.STORAGE);
         add(group, storage);
-        group.bind(facing, side -> storage.view(() -> group.mode(side)));
+        group.energySource(storage).bind(facing, side -> storage.view(() -> {
+            if (!MachineCapabilities.available(owner))
+                return IoMode.DISABLED;
+            var mode = group.mode(side);
+            return owner instanceof DefinedMachineEntity machine
+                ? ResourceGroup.intersect(mode, machine.energyLimit(side))
+                : mode;
+        }));
         return this;
     }
 
@@ -256,8 +264,27 @@ public final class MachineResources {
         });
         recipeOnly.forEach(builder::group);
         recipes = builder.build();
+        if (owner instanceof DefinedMachineEntity machine
+            && machine.definition.behavior().automation().declared()) {
+            automation = machine.ports
+                .bind(bindings.values().stream().map(Binding::group).toList());
+            installRecipeAdmission();
+            return this;
+        }
         automation = new AutomationInventory(owner,
             bindings.values().stream().map(Binding::group).toList());
+        for (var binding : bindings.values()) {
+            int group = automation.index(binding.group.id());
+            for (int member : binding.group.members()) {
+                if (binding.storage instanceof ItemStore items)
+                    items.storage(member).automationRule(
+                        items.localSlot(member),
+                        stack -> automation.acceptsResource(group, stack));
+                else if (binding.storage instanceof FluidStorage fluids)
+                    fluids.automationRule(member,
+                        stack -> automation.acceptsResource(group, stack));
+            }
+        }
         installRecipeAdmission();
         return this;
     }

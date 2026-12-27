@@ -8,6 +8,7 @@ import static zone.moddev.mc.lib.gui.load.BuiltinElements.CONTAINER_INVENTORY;
 import static zone.moddev.mc.lib.gui.load.BuiltinElements.CONTAINER_SLOT;
 import static zone.moddev.mc.lib.gui.load.BuiltinElements.CONTEXT;
 import static zone.moddev.mc.lib.gui.load.BuiltinElements.CUSTOM;
+import static zone.moddev.mc.lib.gui.load.BuiltinElements.DYE_PALETTE;
 import static zone.moddev.mc.lib.gui.load.BuiltinElements.ENERGY_GAUGE;
 import static zone.moddev.mc.lib.gui.load.BuiltinElements.FILTER_BOX;
 import static zone.moddev.mc.lib.gui.load.BuiltinElements.FILTER_CUSTOM;
@@ -61,6 +62,8 @@ final class BuiltinElementClients {
         }), ElementClient.of(FILTER_TOGGLE)
             .renderer(FilterToggleBehavior::render)
             .behavior(FilterToggleBehavior::new),
+            ElementClient.of(DYE_PALETTE).renderer(DyePaletteBehavior::render)
+                .behavior(DyePaletteBehavior::new),
             ElementClient.of(FILTER_NUMBER)
                 .renderer(FilterNumberBehavior::render)
                 .behavior(FilterNumberBehavior::new),

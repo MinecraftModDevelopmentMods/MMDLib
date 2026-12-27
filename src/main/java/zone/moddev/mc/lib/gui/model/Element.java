@@ -29,6 +29,9 @@ import zone.moddev.mc.lib.gui.value.ValueTypeRegistry;
  * order.
  */
 public interface Element {
+    default boolean collapsed(zone.moddev.mc.lib.gui.layout.TextMeasure text) {
+        return false;
+    }
     /** The attributes every element takes. */
     Common common();
 

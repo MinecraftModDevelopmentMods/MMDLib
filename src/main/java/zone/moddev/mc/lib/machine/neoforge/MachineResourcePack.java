@@ -70,6 +70,126 @@ public final class MachineResourcePack extends AbstractPackResources {
         });
     }
 
+    private static void blockAssets(Map<ResourceLocation, byte[]> result,
+        zone.moddev.mc.lib.machine.definition.MachineDefinition machine,
+        zone.moddev.mc.lib.machine.definition.MachineExtension extension) {
+        var blockId = extension == null ? machine.id() : extension.block();
+        var id = extension == null
+            ? blockId
+            : blockId.withPrefix("mmdlib_extensions/");
+        String model = id.withPrefix("block/").toString();
+        var view = extension == null
+            ? new zone.moddev.mc.lib.machine.definition.MachineAppearance(
+                machine.textures(), machine.baseModel(), machine.modelParts(),
+                machine.faceTextures(), machine.behavior().shapes(),
+                machine.behavior().entityDisplay(),
+                machine.behavior().itemDisplay(), false)
+            : extension.appearance();
+        var block = new JsonObject();
+        if (view.invisible()) {
+            var textures = new JsonObject();
+            textures.addProperty("particle", "minecraft:block/stone");
+            block.add("textures", textures);
+            block.add("elements", new JsonArray());
+        } else {
+            block.addProperty("parent",
+                view.baseModel() == null
+                    ? "minecraft:block/orientable"
+                    : view.baseModel().toString());
+            if (view.baseModel() == null) {
+                var textures = new JsonObject();
+                view.textures().forEach(textures::addProperty);
+                block.add("textures", textures);
+            }
+        }
+        if (view.conditional()) {
+            put(result, id.withSuffix("_base"), "models/block/", block);
+            block = new JsonObject();
+            block.addProperty("loader", "mmdlib:conditional_machine");
+            var base = new JsonObject();
+            base.addProperty("parent", model + "_base");
+            block.add("base", base);
+            var variables = new JsonObject();
+            machine.visualDefaults().forEach((name, value) -> {
+                if (value instanceof Boolean bool)
+                    variables.addProperty(name, bool);
+                else if (value instanceof Number number)
+                    variables.addProperty(name, number);
+                else
+                    variables.addProperty(name, (String) value);
+            });
+            block.add("variables", variables);
+            var parts = new JsonArray();
+            for (var part : view.modelParts()) {
+                var json = new JsonObject();
+                json.addProperty("id", part.id());
+                json.addProperty("when", part.when());
+                var child = part.overlay() == null
+                    ? new JsonObject()
+                    : part.overlay().model();
+                if (part.overlay() == null)
+                    child.addProperty("parent", part.model().toString());
+                else
+                    json.addProperty("emissive", part.overlay().emissive());
+                json.add("model", child);
+                parts.add(json);
+            }
+            block.add("parts", parts);
+            var particle = new JsonObject();
+            if (view.invisible())
+                particle.addProperty("particle", "minecraft:block/stone");
+            else if (view.baseModel() == null)
+                particle.addProperty("particle", view.textures().get("side"));
+            var faceTextures = new JsonArray();
+            for (int i = 0; i < view.faceTextures().size(); i++) {
+                var rule = view.faceTextures().get(i);
+                String textureKey = "face_texture_" + i;
+                particle.addProperty(textureKey, rule.texture().toString());
+                var json = new JsonObject();
+                json.addProperty("face", rule.face().getSerializedName());
+                json.addProperty("when", rule.when());
+                json.addProperty("texture", textureKey);
+                if (rule.emissiveMask() != null) {
+                    String maskKey = "face_mask_" + i;
+                    particle.addProperty(maskKey,
+                        rule.emissiveMask().toString());
+                    json.addProperty("emissive_mask", maskKey);
+                }
+                faceTextures.add(json);
+            }
+            block.add("face_textures", faceTextures);
+            block.add("textures", particle);
+            block.addProperty("parent",
+                view.baseModel() == null
+                    ? "minecraft:block/block"
+                    : model + "_base");
+        }
+        put(result, id, "models/block/", block);
+        if (extension == null) {
+            var item = new JsonObject();
+            item.addProperty("parent", model);
+            put(result, id, "models/item/", item);
+        }
+        var variants = new JsonObject();
+        for (var direction : net.minecraft.core.Direction.values()) {
+            if (extension == null && machine.behavior().facing().horizontal()
+                && direction.getAxis().isVertical())
+                continue;
+            var variant = new JsonObject();
+            variant.addProperty("model", model);
+            variant.addProperty("x",
+                zone.moddev.mc.lib.machine.definition.MachineFacing
+                    .modelX(direction));
+            variant.addProperty("y",
+                zone.moddev.mc.lib.machine.definition.MachineFacing
+                    .modelY(direction));
+            variants.add("facing=" + direction.getSerializedName(), variant);
+        }
+        var state = new JsonObject();
+        state.add("variants", variants);
+        put(result, blockId, "blockstates/", state);
+    }
+
     public static Map<ResourceLocation, byte[]> build(PackType type) {
         return build(type, MachineContent.definitions());
     }
@@ -85,106 +205,10 @@ public final class MachineResourcePack extends AbstractPackResources {
         var tags = new TreeMap<ResourceLocation, JsonArray>();
         for (var machine : definitions.values()) {
             var id = machine.id();
-            String model = id.getNamespace() + ":block/" + id.getPath();
             if (type == PackType.CLIENT_RESOURCES) {
-                var block = new JsonObject();
-                block.addProperty("parent",
-                    machine.baseModel() == null
-                        ? "minecraft:block/orientable"
-                        : machine.baseModel().toString());
-                if (machine.baseModel() == null) {
-                    var textures = new JsonObject();
-                    machine.textures().forEach(textures::addProperty);
-                    block.add("textures", textures);
-                }
-                if (machine.hasConditionalAppearance()) {
-                    put(result, id.withSuffix("_base"), "models/block/", block);
-                    block = new JsonObject();
-                    block.addProperty("loader", "mmdlib:conditional_machine");
-                    var base = new JsonObject();
-                    base.addProperty("parent", model + "_base");
-                    block.add("base", base);
-                    var variables = new JsonObject();
-                    machine.visualDefaults().forEach((name, value) -> {
-                        if (value instanceof Boolean bool)
-                            variables.addProperty(name, bool);
-                        else if (value instanceof Number number)
-                            variables.addProperty(name, number);
-                        else
-                            variables.addProperty(name, (String) value);
-                    });
-                    block.add("variables", variables);
-                    var parts = new JsonArray();
-                    for (var part : machine.modelParts()) {
-                        var json = new JsonObject();
-                        json.addProperty("id", part.id());
-                        json.addProperty("when", part.when());
-                        var child = part.overlay() == null
-                            ? new JsonObject()
-                            : part.overlay().model();
-                        if (part.overlay() == null)
-                            child.addProperty("parent",
-                                part.model().toString());
-                        else
-                            json.addProperty("emissive",
-                                part.overlay().emissive());
-                        json.add("model", child);
-                        parts.add(json);
-                    }
-                    block.add("parts", parts);
-                    var particle = new JsonObject();
-                    if (machine.baseModel() == null)
-                        particle.addProperty("particle",
-                            machine.textures().get("side"));
-                    var faceTextures = new JsonArray();
-                    for (int i = 0; i < machine.faceTextures().size(); i++) {
-                        var rule = machine.faceTextures().get(i);
-                        String textureKey = "face_texture_" + i;
-                        particle.addProperty(textureKey,
-                            rule.texture().toString());
-                        var json = new JsonObject();
-                        json.addProperty("face",
-                            rule.face().getSerializedName());
-                        json.addProperty("when", rule.when());
-                        json.addProperty("texture", textureKey);
-                        if (rule.emissiveMask() != null) {
-                            String maskKey = "face_mask_" + i;
-                            particle.addProperty(maskKey,
-                                rule.emissiveMask().toString());
-                            json.addProperty("emissive_mask", maskKey);
-                        }
-                        faceTextures.add(json);
-                    }
-                    block.add("face_textures", faceTextures);
-                    block.add("textures", particle);
-                    block.addProperty("parent",
-                        machine.baseModel() == null
-                            ? "minecraft:block/block"
-                            : model + "_base");
-                }
-                put(result, id, "models/block/", block);
-                var item = new JsonObject();
-                item.addProperty("parent", model);
-                put(result, id, "models/item/", item);
-                var variants = new JsonObject();
-                for (var direction : net.minecraft.core.Direction.values()) {
-                    if (machine.behavior().facing().horizontal()
-                        && direction.getAxis().isVertical())
-                        continue;
-                    var variant = new JsonObject();
-                    variant.addProperty("model", model);
-                    variant.addProperty("x",
-                        zone.moddev.mc.lib.machine.definition.MachineFacing
-                            .modelX(direction));
-                    variant.addProperty("y",
-                        zone.moddev.mc.lib.machine.definition.MachineFacing
-                            .modelY(direction));
-                    variants.add("facing=" + direction.getSerializedName(),
-                        variant);
-                }
-                var state = new JsonObject();
-                state.add("variants", variants);
-                put(result, id, "blockstates/", state);
+                blockAssets(result, machine, null);
+                for (var extension : machine.behavior().extensions())
+                    blockAssets(result, machine, extension);
                 var lang = languages.computeIfAbsent(id.getNamespace(),
                     key -> new JsonObject());
                 lang.addProperty("block." + id.getNamespace() + "."
@@ -207,6 +231,10 @@ public final class MachineResourcePack extends AbstractPackResources {
                         + id
                         + "\"}],\"conditions\":[{\"condition\":\"minecraft:survives_explosion\"}]}]}");
                 put(result, id, "loot_table/blocks/", table);
+                for (var extension : machine.behavior().extensions())
+                    tags.computeIfAbsent(machine.mineable(),
+                        key -> new JsonArray())
+                        .add(extension.block().toString());
                 tags.computeIfAbsent(machine.mineable(), key -> new JsonArray())
                     .add(id.toString());
             }

@@ -15,6 +15,10 @@ public interface DropsContents {
      * after.
      */
     void dropContents(Level level, BlockPos pos);
+    /** A serialized transfer owns the contents during removal. */
+    default boolean transferringContents() {
+        return false;
+    }
 
     /**
      * Shared block-removal hook; call before the superclass removes the block
@@ -23,7 +27,8 @@ public interface DropsContents {
     static void onRemove(BlockState state, Level level, BlockPos pos,
         BlockState replacement) {
         if (!state.is(replacement.getBlock()) && !level.isClientSide()
-            && level.getBlockEntity(pos) instanceof DropsContents contents)
+            && level.getBlockEntity(pos) instanceof DropsContents contents
+            && !contents.transferringContents())
             contents.dropContents(level, pos);
     }
 }

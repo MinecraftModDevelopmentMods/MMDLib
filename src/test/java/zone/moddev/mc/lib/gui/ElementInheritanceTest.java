@@ -226,10 +226,10 @@ class ElementInheritanceTest {
             GroupElement.class, InventoryControlsElement.class,
             InventoryElement.class, PlayerInventoryElement.class,
             RadioGroupElement.class, SideTabElement.class, SpacerElement.class,
-            ViewElement.class, FilterControl.Toggle.class,
-            FilterControl.Text.class, FilterControl.Number.class,
-            FilterControl.Samples.class, FilterControl.Box.class,
-            FilterControl.Custom.class)) {
+            ViewElement.class, FilterControl.DyePalette.class,
+            FilterControl.Toggle.class, FilterControl.Text.class,
+            FilterControl.Number.class, FilterControl.Samples.class,
+            FilterControl.Box.class, FilterControl.Custom.class)) {
             assertFalse(type.isRecord(), type.getName());
             assertFalse(java.lang.reflect.Modifier.isFinal(type.getModifiers()),
                 type.getName());

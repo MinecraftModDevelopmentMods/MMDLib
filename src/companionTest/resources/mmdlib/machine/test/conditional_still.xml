@@ -1,0 +1,31 @@
+<machine xmlns="https://moddev.zone/mmdlib/machine" version="1"
+         extends="mmdlib_companion:test/upgraded_fluid_still" name="Conditional Still">
+  <shapes>
+    <shape id="front" bounds="0 0 0 16 16 4" when="$processors.still.paused"/>
+  </shapes>
+  <extensions>
+    <extension id="sign" offset="0 2 0" break="extension" auto-repair="false">
+      <appearance model="minecraft:block/iron_block"/>
+    </extension>
+    <extension id="panel" offset="0 0 -2" rotate="false" when="$energy.energy.capacity &gt; 0">
+      <appearance invisible="true"/>
+    </extension>
+    <extension id="vent" offset="0 1 0" when="$energy.energy.stored &gt; 0"
+               required-for-processing="true">
+      <appearance model="minecraft:block/iron_block"/>
+    </extension>
+    <group id="arm" when="$energy.energy.stored == 150" required-for-placement="false">
+      <extension id="base" offset="1 0 1"><appearance invisible="true"/></extension>
+      <extension id="tip" offset="1 1 1" auto-repair="false"><appearance invisible="true"/></extension>
+    </group>
+    <group id="mast" auto-repair="false" when="$energy.energy.stored &gt; 200" atomic="true" required-for-processing="true">
+      <extension id="shaft" offset="1 0 0" auto-repair="true"><appearance invisible="true"/></extension>
+      <extension id="cap" offset="1 1 0">
+        <appearance invisible="true"/>
+        <shapes>
+          <shape id="plate" bounds="0 14 0 16 16 16" when="$processors.still.paused"/>
+        </shapes>
+      </extension>
+    </group>
+  </extensions>
+</machine>

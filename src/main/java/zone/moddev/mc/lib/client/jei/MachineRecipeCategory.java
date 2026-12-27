@@ -9,27 +9,21 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
-import mezz.jei.api.helpers.IJeiHelpers;
-import mezz.jei.api.ingredients.IIngredientRenderer;
-import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.AbstractRecipeCategory;
-import mezz.jei.api.runtime.IIngredientManager;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.Holder;
-import net.minecraft.core.HolderSet;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.level.material.Fluid;
 
+import net.neoforged.neoforge.fluids.FluidStack;
+
+import zone.moddev.mc.lib.gui.client.recipe.MachineRecipeView;
 import zone.moddev.mc.lib.machine.definition.MachineDefinition;
 import zone.moddev.mc.lib.machine.ingredient.MachineIngredient;
 import zone.moddev.mc.lib.machine.neoforge.MachineContent;
@@ -56,12 +50,9 @@ public final class MachineRecipeCategory
     private final int rows;
     private final MachineRecipeLayout layout;
     private final Set<String> ghostInputs;
-    private final IIngredientManager ingredients;
-    private final IIngredientRenderer<ItemStack> ghostItems;
 
     private MachineRecipeCategory(MachineRecipeType type, int width,
-        MachineRecipeLayout layout, Set<String> ghostInputs,
-        IJeiHelpers helpers) {
+        MachineRecipeLayout layout, Set<String> ghostInputs) {
         super(recipeType(type),
             Component.translatableWithFallback(
                 "jei." + type.id().getNamespace() + "." + type.id().getPath(),
@@ -70,9 +61,6 @@ public final class MachineRecipeCategory
         this.layout = layout;
         this.rows = layout.rows();
         this.ghostInputs = ghostInputs;
-        ingredients = helpers.getIngredientManager();
-        ghostItems = JeiGhostRenderer
-            .items(ingredients.getIngredientRenderer(VanillaTypes.ITEM_STACK));
     }
 
     /**
@@ -106,8 +94,7 @@ public final class MachineRecipeCategory
      * {@code recipes}.
      */
     static MachineRecipeCategory create(MachineRecipeType type,
-        Collection<RecipeHolder<MachineRecipeEntry>> recipes,
-        IJeiHelpers helpers) {
+        Collection<RecipeHolder<MachineRecipeEntry>> recipes) {
         var ghosts = MachineDefinition
             .ghostInputsFor(MachineContent.definitions().values(), type.id());
         int width = 1;
@@ -119,7 +106,7 @@ public final class MachineRecipeCategory
                 Minecraft.getInstance().font.width(details(recipe)));
         }
         return new MachineRecipeCategory(type, Math.max(width, layout.width()),
-            layout, ghosts, helpers);
+            layout, ghosts);
     }
 
     private static boolean ghost(String group, MachineIngredient part,
@@ -172,39 +159,14 @@ public final class MachineRecipeCategory
                         + (ghost ? ghostIndex : inputIndex));
                 switch (part) {
                     case MachineIngredient.ItemPart items -> {
-                        slot.addItemStacks(Arrays
-                            .stream(items.items().getItems())
+                        var stacks = Arrays.stream(items.items().getItems())
                             .map(stack -> stack.copyWithCount(items.count()))
-                            .toList());
-                        if (ghost)
-                            slot.setCustomRenderer(VanillaTypes.ITEM_STACK,
-                                ghostItems);
+                            .toList();
+                        MachineJei.slots.items(slot, role, stacks);
                     }
-                    case MachineIngredient.FluidPart fluids -> {
-                        for (var fluid : sources(fluids.fluids()))
-                            slot.addFluidStack(fluid.value(),
-                                fluids.millibuckets());
-                        long capacity = MachineRecipeLayout
-                            .fluidCapacity(fluids.millibuckets());
-                        if (ghost) {
-                            slot.setCustomRenderer(NeoForgeTypes.FLUID_STACK,
-                                JeiGhostRenderer
-                                    .fluids(
-                                        ingredients.getIngredientRenderer(
-                                            NeoForgeTypes.FLUID_STACK),
-                                        capacity));
-                            // JEI's default ingredient-list renderer does not
-                            // promise an amount
-                            // tooltip. A ghost still represents the full recipe
-                            // requirement.
-                            slot.addRichTooltipCallback((view,
-                                tooltip) -> tooltip.add(Component.translatable(
-                                    "jei.mmdlib.machine.required_fluid",
-                                    NumberFormat.getIntegerInstance(Locale.ROOT)
-                                        .format(fluids.millibuckets()))));
-                        } else
-                            slot.setFluidRenderer(capacity, false, 16, 16);
-                    }
+                    case MachineIngredient.FluidPart fluids ->
+                        MachineJei.slots.fluids(slot, role,
+                            MachineRecipeView.fluidInputs(fluids));
                     case MachineIngredient.EnergyPart energy -> {
                     }
                 }
@@ -221,12 +183,14 @@ public final class MachineRecipeCategory
                     index++, recipeLayout.outputs());
                 switch (product) {
                     case MachineProduct.ItemProduct item ->
-                        slot.addItemStack(item.stack());
+                        MachineJei.slots.items(slot,
+                            RecipeIngredientRole.OUTPUT, List.of(item.stack()));
                     case MachineProduct.FluidProduct fluid -> {
-                        slot.addFluidStack(fluid.fluid().fluid().value(),
-                            fluid.fluid().amount(), fluid.fluid().components());
-                        slot.setFluidRenderer(MachineRecipeLayout.fluidCapacity(
-                            fluid.fluid().amount()), false, 16, 16);
+                        var amount = fluid.fluid();
+                        MachineJei.slots.fluids(slot,
+                            RecipeIngredientRole.OUTPUT,
+                            List.of(new FluidStack(amount.fluid(),
+                                amount.amount(), amount.components())));
                     }
                 }
                 if (product.chance() < 1)
@@ -272,17 +236,6 @@ public final class MachineRecipeCategory
         int top = (rows - MachineRecipeLayout.rows(count)) * CELL / 2;
         return builder.addSlot(role, originX + index % columns * CELL + 1,
             top + index / columns * CELL + 1).setStandardSlotBackground();
-    }
-
-    /**
-     * The source fluids of {@code fluids}, as a tag also lists flowing ones;
-     * all if none are.
-     */
-    private static List<Holder<Fluid>> sources(HolderSet<Fluid> fluids) {
-        var sources = fluids.stream().filter(
-            fluid -> fluid.value().isSource(fluid.value().defaultFluidState()));
-        var list = sources.toList();
-        return list.isEmpty() ? fluids.stream().toList() : list;
     }
 
     private static int outputSlots(MachineRecipe recipe) {

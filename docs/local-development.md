@@ -7,7 +7,7 @@ Windows, or `$GRADLE_USER_HOME/gradle.properties` when customized):
 
 ```properties
 mmdlibLocalRepo=Z:/maven
-mmdlibLocalVersion=2.0.0.121012-development
+mmdlibLocalVersion=2.1.0.121012-development
 ```
 
 Publish locally with:

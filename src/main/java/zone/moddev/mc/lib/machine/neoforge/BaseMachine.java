@@ -45,6 +45,35 @@ public abstract class BaseMachine extends BlockEntity
     zone.moddev.mc.lib.machine.multiblock.MultiblockController {
     public static final ResourceLocation SCREEN_TEMPLATE = ResourceLocation
         .parse("mmdlib:base_machine");
+    private boolean packaging;
+    @Override
+    public final boolean transferringContents() {
+        return packaging;
+    }
+    final void rollbackPackage(
+        net.neoforged.neoforge.common.util.BlockSnapshot snapshot) {
+        packaging = true;
+        try {
+            snapshot
+                .restore(net.minecraft.world.level.block.Block.UPDATE_CLIENTS
+                    | net.minecraft.world.level.block.Block.UPDATE_KNOWN_SHAPE);
+        } finally {
+            packaging = false;
+        }
+    }
+
+    final boolean removeForPackaging() {
+        if (packaging || level == null || level.isClientSide()
+            || level.getBlockEntity(worldPosition) != this)
+            return false;
+        packaging = true;
+        try {
+            return MachineNeighbours.remove(level, worldPosition)
+                && isRemoved();
+        } finally {
+            packaging = false;
+        }
+    }
     private static final String CLIENT_DATA = "mmdlib_machine";
 
     public final FeatureHost features = new FeatureHost(this::setChanged,
@@ -246,6 +275,8 @@ public abstract class BaseMachine extends BlockEntity
             multiblock().tick();
         if (isRemoved())
             return;
+        if (this instanceof DefinedMachineEntity host)
+            host.requests.retryIfDue(level.getGameTime());
         boolean structureReady = structureReady();
         var redstone = screenRedstone();
         if (redstone != null)
@@ -254,12 +285,15 @@ public abstract class BaseMachine extends BlockEntity
             beforeMachineTick();
         boolean paused = redstone != null && redstone.paused();
         var inventory = configuredInventory();
+        boolean canProcess = structureReady
+            && (!(this instanceof DefinedMachineEntity defined)
+                || defined.extensionsReady())
+            && processingAllowed();
         if (inventory != null)
-            inventory.tick(structureReady && processingAllowed(), paused,
-                pausePolicy(), structureReady);
+            inventory.tick(canProcess, paused, pausePolicy(), structureReady);
         else
-            features.tick(level, structureReady && processingAllowed()
-                && pausePolicy().processingEnabled(paused));
+            features.tick(level,
+                canProcess && pausePolicy().processingEnabled(paused));
         if (structureReady)
             afterMachineTick();
         var fluids = screenFluids();

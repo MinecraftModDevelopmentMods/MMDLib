@@ -90,6 +90,12 @@ public final class MachineDefinitions {
             if (!bool(nodes.get(id), "abstract", false))
                 plans.put(id, plan(id, node, loaders));
         }
+        var blocks = new HashSet<>(plans.keySet());
+        for (var machine : plans.values())
+            for (var extension : machine.behavior().extensions())
+                if (!blocks.add(extension.block()))
+                    throw error(nodes.get(machine.id()),
+                        "Duplicate extension block " + extension.block());
         return Collections.unmodifiableMap(plans);
     }
 
@@ -219,9 +225,12 @@ public final class MachineDefinitions {
         if (parent.name().equals("machine") && Set
             .of("processor", "recipe-type", "feature").contains(node.name()))
             return node.name() + ":" + required(node, "id");
+        if (parent.name().equals("automation"))
+            return required(node, "group");
         if (parent.name().equals("feature"))
             return node.name();
-        if (Set.of("machine", "storage", "recipe-type").contains(parent.name()))
+        if (Set.of("machine", "storage", "recipe-type", "extension")
+            .contains(parent.name()))
             return node.name();
         if (parent.name().equals("appearance") && isDisplay(node))
             return node.name();
@@ -238,6 +247,8 @@ public final class MachineDefinitions {
     }
 
     private static Node merge(Node base, Node child) {
+        if (child.name().equals("automation") && child.children().isEmpty())
+            return child;
         if (Set.of("generator", "fill", "layout").contains(child.name()))
             return child;
         if (child.name().equals("feature")
@@ -254,6 +265,12 @@ public final class MachineDefinitions {
             for (var attribute : List.of("front", "side", "top", "bottom",
                 "model"))
                 attrs.remove(attribute);
+        if (child.name().equals("item-display")) {
+            if (child.attributes().containsKey("slot"))
+                attrs.remove("variable");
+            if (child.attributes().containsKey("variable"))
+                attrs.remove("slot");
+        }
         attrs.putAll(child.attributes());
         var singletonOverrides = new HashSet<String>();
         if (base.name().equals("machine"))
@@ -294,12 +311,22 @@ public final class MachineDefinitions {
 
     private static final Map<String, Set<String>> ATTRIBUTES = Map.ofEntries(
         Map.entry("machine", Set.of("version", "abstract", "extends", "name")),
+        Map.entry("automation", Set.of()),
+        Map.entry("port",
+            Set.of("group", "sides", "mode", "configurable", "addons",
+                "unsided", "when")),
+        Map.entry("extensions", Set.of()),
+        Map.entry("extension",
+            Set.of("id", "block", "offset", "when", "rotate", "collision",
+                "interaction", "break", "pick-block", "required-for-placement",
+                "required-for-processing", "auto-repair", "hardness", "sound")),
         Map.entry("block",
             Set.of("hardness", "facing", "placement-facing", "drop", "mineable",
                 "requires-tool", "stack-size", "no-occlusion", "immovable",
                 "portable", "on-secondary-use", "drawers")),
         Map.entry("appearance",
-            Set.of("preset", "front", "side", "top", "bottom", "model")),
+            Set.of("preset", "front", "side", "top", "bottom", "model",
+                "invisible")),
         Map.entry("visualizers", Set.of("range-color", "work-color")),
         Map.entry("upgrades",
             Set.of("gearbox-slot", "capacitor-slot", "range-slots",
@@ -308,7 +335,8 @@ public final class MachineDefinitions {
             Set.of("variable", "offset", "width", "height", "yaw", "item-yaw",
                 "block", "item", "item-property")),
         Map.entry("item-display",
-            Set.of("variable", "x", "y", "width", "height")),
+            Set.of("variable", "slot", "mode", "x", "y", "z", "width", "height",
+                "emissive", "bob", "bob-ticks", "spin-ticks")),
         Map.entry("part", Set.of("id", "model", "when")),
         Map.entry("face-texture",
             Set.of("id", "face", "texture", "when", "emissive-mask")),
@@ -346,19 +374,31 @@ public final class MachineDefinitions {
         Map.entry("drawer", Set.of("enabled", "edge", "anchor", "order")),
         Map.entry("shape", Set.of("id", "when", "bounds")),
         Map.entry("shapes", Set.of()), Map.entry("recovery", Set.of("policy")));
-    private static final Map<String, Set<String>> CHILDREN = Map.of("machine",
-        Set.of("block", "appearance", "storage", "groups", "recipe-type",
-            "processor", "redstone", "recovery", "screen", "shapes",
-            "visualizers", "upgrades", "feature", "layout"),
-        "storage", Set.of("energy", "items", "fluids"), "fluids",
-        Set.of("tank", "tanks"), "items", Set.of("slot", "slots"), "groups",
-        Set.of("group"), "appearance",
-        Set.of("part", "face-texture", "face-overlay", "entity-display",
-            "item-display"),
-        "recipe-type", Set.of("generator"), "shapes", Set.of("shape"),
-        "feature", Set.of("drawer"));
+    private static final Map<String, Set<String>> CHILDREN = Map.ofEntries(
+        Map.entry("machine",
+            Set.of("block", "appearance", "storage", "groups", "recipe-type",
+                "processor", "redstone", "recovery", "screen", "shapes",
+                "visualizers", "upgrades", "feature", "layout", "extensions",
+                "automation")),
+        Map.entry("extensions", Set.of("extension", "group")),
+        Map.entry("extension", Set.of("appearance", "shapes", "automation")),
+        Map.entry("automation", Set.of("port")),
+        Map.entry("storage", Set.of("energy", "items", "fluids")),
+        Map.entry("fluids", Set.of("tank", "tanks")),
+        Map.entry("items", Set.of("slot", "slots")),
+        Map.entry("groups", Set.of("group")),
+        Map.entry("appearance",
+            Set.of("part", "face-texture", "face-overlay", "entity-display",
+                "item-display")),
+        Map.entry("recipe-type", Set.of("generator")),
+        Map.entry("shapes", Set.of("shape")),
+        Map.entry("feature", Set.of("drawer")));
 
     private static void validateTree(Node node) {
+        validateTree(node, false);
+    }
+
+    private static void validateTree(Node node, boolean extensionGroup) {
         if (node.name().equals("screen")
             && node.namespace().equals(ScreenReader.NAMESPACE))
             return;
@@ -370,7 +410,10 @@ public final class MachineDefinitions {
             return;
         }
         if (!Set.of("generator", "feature").contains(node.name())) {
-            var allowed = ATTRIBUTES.get(node.name());
+            var allowed = extensionGroup
+                ? Set.of("id", "when", "atomic", "required-for-processing",
+                    "required-for-placement", "auto-repair")
+                : ATTRIBUTES.get(node.name());
             if (allowed == null)
                 throw error(node, "Unknown machine element " + node.name());
             for (var attr : node.attributes().keySet())
@@ -384,6 +427,7 @@ public final class MachineDefinitions {
             case "machine" -> List.of("extends");
             case "feature" -> List.of("type");
             case "block" -> List.of("mineable");
+            case "extension" -> List.of("block");
             case "appearance" ->
                 List.of("front", "side", "top", "bottom", "model");
             case "part" -> List.of("model");
@@ -417,13 +461,16 @@ public final class MachineDefinitions {
             required(node, "name");
         var seen = new HashSet<String>();
         for (var child : node.children()) {
-            if (!CHILDREN.getOrDefault(node.name(), Set.of())
-                .contains(child.name()))
+            if (extensionGroup
+                ? !child.name().equals("extension")
+                : !CHILDREN.getOrDefault(node.name(), Set.of())
+                    .contains(child.name()))
                 throw error(child, "Unexpected child of " + node.name());
             var key = key(node, child);
             if (key != null && !seen.add(key))
                 throw error(child, "Duplicate definition " + key);
-            validateTree(child);
+            validateTree(child, node.name().equals("extensions")
+                && child.name().equals("group"));
         }
     }
 
@@ -537,19 +584,25 @@ public final class MachineDefinitions {
         return legacy;
     }
 
-    private static MachineDefinition plan(ResourceLocation id, Node root,
-        Map<String, ClassLoader> loaders) {
-        if (!"1".equals(root.attributes().get("version")))
-            throw error(root, "Expected machine version=1");
-        var block = one(root, "block");
-        var features = features(root);
-
-        requireChoice(block, "drop", "self");
+    private static MachineAppearance appearance(Node root, ResourceLocation id,
+        Map<String, Integer> ids) {
+        boolean extension = root.name().equals("extension");
         var appearance = one(root, "appearance");
-        requireChoice(appearance, "preset", "cube-front", "model");
+        boolean invisible = extension && bool(appearance, "invisible", false);
+        if (!extension && appearance.attributes().containsKey("invisible"))
+            throw error(appearance, "Invisible is an extension option");
+        String preset = appearance.attributes().getOrDefault("preset",
+            extension ? "model" : "");
+        if (!Set.of("cube-front", "model").contains(preset))
+            throw error(appearance, "Expected cube-front or model");
         var textures = new HashMap<String, String>();
         ResourceLocation baseModel = null;
-        if (required(appearance, "preset").equals("model")) {
+        if (invisible) {
+            if (appearance.attributes().containsKey("model")
+                || appearance.attributes().containsKey("front"))
+                throw error(appearance,
+                    "Invisible extensions have no base model");
+        } else if (preset.equals("model")) {
             baseModel = resource(appearance, "model");
             if (baseModel.equals(id.withPrefix("block/")) || baseModel
                 .equals(id.withPrefix("block/").withSuffix("_base")))
@@ -570,6 +623,282 @@ public final class MachineDefinitions {
                     ? resource(appearance, "bottom").toString()
                     : textures.get("side"));
         }
+
+        var modelParts = new ArrayList<ConditionalModelPart>();
+        var faceTextures = new ArrayList<ConditionalFaceTexture>();
+        var appearanceRules = appearance.children().stream()
+            .filter(part -> !isDisplay(part)).toList();
+        if (appearanceRules.size() > 64)
+            throw error(appearance,
+                "At most 64 conditional parts and face-texture rules are supported");
+        for (var part : appearanceRules) {
+            if (part.name().equals("face-overlay")) {
+                modelParts.addAll(overlayParts(part));
+                continue;
+            }
+            if (part.name().equals("face-texture")) {
+                if (baseModel != null || invisible)
+                    throw error(part,
+                        "The model preset only supports part children, not face-texture");
+                RelativeFace face;
+                try {
+                    face = RelativeFace.valueOf(
+                        required(part, "face").toUpperCase(Locale.ROOT));
+                } catch (IllegalArgumentException ex) {
+                    throw error(part,
+                        "Expected face front, back, left, right, top or bottom");
+                }
+                faceTextures
+                    .add(new ConditionalFaceTexture(required(part, "id"), face,
+                        resource(part, "texture"), required(part, "when"),
+                        part.attributes().containsKey("emissive-mask")
+                            ? resource(part, "emissive-mask")
+                            : null));
+                continue;
+            }
+            if (required(part, "id").equals("base"))
+                throw error(part, "The model part ID 'base' is reserved");
+            if (resource(part, "model").equals(id.withPrefix("block/")))
+                throw error(part, "A conditional model cannot include itself");
+            modelParts.add(new ConditionalModelPart(required(part, "id"),
+                resource(part, "model"), required(part, "when")));
+        }
+
+        var shapeNode = optional(root, "shapes");
+        var shapes = new ArrayList<MachineBehavior.Shape>();
+        if (shapeNode != null)
+            for (var shape : shapeNode.children()) {
+                var bounds = required(shape, "bounds").trim().split("\\s+");
+                if (bounds.length != 6)
+                    throw error(shape, "Shape bounds require six coordinates");
+                try {
+                    double[] v = Arrays.stream(bounds)
+                        .mapToDouble(Double::parseDouble).toArray();
+                    shapes.add(new MachineBehavior.Shape(
+                        extension
+                            ? shape.attributes().getOrDefault("id",
+                                "box_" + shapes.size())
+                            : required(shape, "id"),
+                        extension
+                            ? shape.attributes().getOrDefault("when", "true")
+                            : required(shape, "when"),
+                        v[0], v[1], v[2], v[3], v[4], v[5]));
+                } catch (IllegalArgumentException ex) {
+                    throw error(shape, ex.getMessage());
+                }
+            }
+        var displayNode = optional(appearance, "entity-display");
+        EntityDisplay display = null;
+        if (displayNode != null) {
+            var offset = displayNode.attributes()
+                .getOrDefault("offset", "0.5 0 0.5").trim().split("\\s+");
+            if (offset.length != 3)
+                throw error(displayNode,
+                    "Entity display offset needs three coordinates");
+            try {
+                display = new EntityDisplay(
+                    zone.moddev.mc.lib.gui.model.ProcessorVariable
+                        .parse(required(displayNode, "variable")),
+                    Double.parseDouble(offset[0]),
+                    Double.parseDouble(offset[1]),
+                    Double.parseDouble(offset[2]),
+                    Float.parseFloat(
+                        displayNode.attributes().getOrDefault("width", "1")),
+                    Float.parseFloat(
+                        displayNode.attributes().getOrDefault("height", "1")),
+                    Float.parseFloat(
+                        displayNode.attributes().getOrDefault("yaw", "0")),
+                    Float.parseFloat(displayNode.attributes()
+                        .getOrDefault("item-yaw", "180")),
+                    bool(displayNode, "block", true),
+                    bool(displayNode, "item", !extension),
+                    displayNode.attributes().containsKey("item-property")
+                        ? resource(displayNode, "item-property")
+                        : null);
+            } catch (IllegalArgumentException ex) {
+                throw error(displayNode, ex.getMessage());
+            }
+        }
+        var itemDisplayNode = optional(appearance, "item-display");
+        ItemDisplay itemDisplay = null;
+        if (itemDisplayNode != null) {
+            try {
+                var itemAttrs = itemDisplayNode.attributes();
+                if (itemAttrs.containsKey("slot") == itemAttrs
+                    .containsKey("variable"))
+                    throw error(itemDisplayNode,
+                        "Specify exactly one of slot or variable");
+                int slot = -1;
+                if (itemAttrs.containsKey("slot")) {
+                    var name = required(itemDisplayNode, "slot");
+                    slot = ids.getOrDefault(name, -1);
+                    if (slot < 0)
+                        throw error(itemDisplayNode,
+                            "Unknown item display slot " + name);
+                }
+                var mode = switch (itemAttrs.getOrDefault("mode", "overlay")) {
+                    case "overlay" -> ItemDisplay.Mode.OVERLAY;
+                    case "pedestal" -> ItemDisplay.Mode.PEDESTAL;
+                    default -> throw error(itemDisplayNode,
+                        "Expected overlay or pedestal");
+                };
+                itemDisplay = new ItemDisplay(
+                    slot >= 0
+                        ? null
+                        : zone.moddev.mc.lib.gui.model.ProcessorVariable
+                            .parse(required(itemDisplayNode, "variable")),
+                    Double.parseDouble(itemAttrs.getOrDefault("x", "0.5")),
+                    Double.parseDouble(itemAttrs.getOrDefault("y",
+                        mode == ItemDisplay.Mode.PEDESTAL ? "1.25" : "0.5")),
+                    Float.parseFloat(itemAttrs.getOrDefault("width", "0.5")),
+                    Float.parseFloat(itemAttrs.getOrDefault("height", "0.5")),
+                    slot, mode,
+                    Double.parseDouble(itemAttrs.getOrDefault("z", "0.5")),
+                    bool(itemDisplayNode, "emissive", false),
+                    Double.parseDouble(itemAttrs.getOrDefault("bob", "0")),
+                    Integer.parseInt(itemAttrs.getOrDefault("bob-ticks", "80")),
+                    Integer
+                        .parseInt(itemAttrs.getOrDefault("spin-ticks", "0")));
+            } catch (IllegalArgumentException ex) {
+                throw error(itemDisplayNode, ex.getMessage());
+            }
+        }
+
+        return new MachineAppearance(textures, baseModel, modelParts,
+            faceTextures, shapes, display, itemDisplay, invisible);
+    }
+
+    private static AutomationPorts automationPorts(Node root) {
+        var ports = new ArrayList<AutomationPorts.Port>();
+        boolean explicit = readPorts(root, "", ports);
+        var extensions = optional(root, "extensions");
+        if (extensions != null)
+            for (var entry : extensions.children())
+                for (var node : entry.name().equals("group")
+                    ? entry.children()
+                    : List.of(entry))
+                    readPorts(node, required(node, "id"), ports);
+        return new AutomationPorts(explicit, ports);
+    }
+
+    private static boolean readPorts(Node parent, String endpoint,
+        List<AutomationPorts.Port> ports) {
+        var section = optional(parent, "automation");
+        if (section == null)
+            return false;
+        for (var node : section.children()) {
+            requireChoiceIfPresent(node, "mode", "input", "output", "both");
+            try {
+                var a = node.attributes();
+                ports.add(new AutomationPorts.Port(endpoint,
+                    required(node, "group"),
+                    AutomationPorts.faces(a.getOrDefault("sides", "all")),
+                    a.containsKey("mode")
+                        ? IoMode.valueOf(
+                            a.get("mode").toUpperCase(java.util.Locale.ROOT))
+                        : null,
+                    bool(node, "configurable", true),
+                    bool(node, "addons", true), bool(node, "unsided", false),
+                    a.getOrDefault("when", "true")));
+            } catch (IllegalArgumentException ex) {
+                throw error(node,
+                    "Invalid automation port: " + ex.getMessage());
+            }
+        }
+        return true;
+    }
+
+    private static List<MachineExtension> extensions(Node root,
+        ResourceLocation id, float hardness, Map<String, Integer> ids) {
+        var section = optional(root, "extensions");
+        if (section == null)
+            return List.of();
+        var result = new ArrayList<MachineExtension>();
+        for (var entry : section.children()) {
+            var group = entry.name().equals("group") ? entry : null;
+            boolean atomic = group != null && bool(group, "atomic", true);
+            if (group != null && (!required(group, "id").matches("[a-z0-9_.-]+")
+                || group.children().isEmpty()))
+                throw error(group,
+                    "Expected a named group with at least one extension");
+            for (var node : group == null ? List.of(entry) : group.children()) {
+                String name = required(node, "id");
+                if (!name.matches("[a-z0-9_.-]+"))
+                    throw error(node, "Invalid extension ID " + name);
+                var block = node.attributes().containsKey("block")
+                    ? resource(node, "block")
+                    : id.withSuffix("_" + name);
+                if (!block.getNamespace().equals(id.getNamespace()))
+                    throw error(node,
+                        "Extension blocks must use the machine namespace");
+                var coords = required(node, "offset").trim().split("\\s+");
+                if (coords.length != 3)
+                    throw error(node, "Expected three integer offsets");
+                requireChoiceIfPresent(node, "interaction", "controller",
+                    "none");
+                requireChoiceIfPresent(node, "break", "controller",
+                    "extension");
+                requireChoiceIfPresent(node, "pick-block", "controller",
+                    "none");
+                requireChoiceIfPresent(node, "sound", "stone", "metal", "wood",
+                    "glass", "wool");
+                try {
+                    var a = node.attributes();
+                    String when = a.get("when");
+                    if (group != null) {
+                        var parent = group.attributes().get("when");
+                        if (atomic && when != null)
+                            throw error(node,
+                                "Place the shared when condition on the atomic group");
+                        if (parent != null)
+                            when = when == null
+                                ? parent
+                                : "(" + parent + ") && (" + when + ")";
+                    }
+                    result.add(new MachineExtension(name, block,
+                        new net.minecraft.core.BlockPos(
+                            Integer.parseInt(coords[0]),
+                            Integer.parseInt(coords[1]),
+                            Integer.parseInt(coords[2])),
+                        bool(node, "rotate", true),
+                        bool(node, "collision", true),
+                        !"none".equals(a.get("interaction")),
+                        !"extension".equals(a.get("break")),
+                        !"none".equals(a.get("pick-block")),
+                        bool(node, "required-for-placement",
+                            group == null
+                                || bool(group, "required-for-placement", true)),
+                        bool(node, "required-for-processing",
+                            group != null && bool(group,
+                                "required-for-processing", false)),
+                        bool(node, "auto-repair",
+                            group == null || bool(group, "auto-repair", true)),
+                        a.containsKey("hardness") ? hardness(node) : hardness,
+                        a.getOrDefault("sound", "stone"), appearance(node,
+                            block.withPrefix("mmdlib_extensions/"), ids),
+                        when, atomic ? required(group, "id") : null));
+                } catch (IllegalArgumentException ex) {
+                    throw error(node, ex.getMessage());
+                }
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static void requireChoiceIfPresent(Node node, String attr,
+        String... choices) {
+        if (node.attributes().containsKey(attr))
+            requireChoice(node, attr, choices);
+    }
+
+    private static MachineDefinition plan(ResourceLocation id, Node root,
+        Map<String, ClassLoader> loaders) {
+        if (!"1".equals(root.attributes().get("version")))
+            throw error(root, "Expected machine version=1");
+        var block = one(root, "block");
+        var features = features(root);
+
+        requireChoice(block, "drop", "self");
         var storage = one(root, "storage");
         var power = optional(storage, "energy");
         String energyProvider = power == null
@@ -917,118 +1246,20 @@ public final class MachineDefinitions {
         attrs.put("block-entity",
             "zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity");
         float hardness = hardness(block);
-        var modelParts = new ArrayList<ConditionalModelPart>();
-        var faceTextures = new ArrayList<ConditionalFaceTexture>();
+        var view = appearance(root, id, ids);
+        var appearance = one(root, "appearance");
         var appearanceRules = appearance.children().stream()
             .filter(part -> !isDisplay(part)).toList();
-        if (appearanceRules.size() > 64)
-            throw error(appearance,
-                "At most 64 conditional parts and face-texture rules are supported");
-        for (var part : appearanceRules) {
-            if (part.name().equals("face-overlay")) {
-                modelParts.addAll(overlayParts(part));
-                continue;
-            }
-            if (part.name().equals("face-texture")) {
-                if (baseModel != null)
-                    throw error(part,
-                        "The model preset only supports part children, not face-texture");
-                RelativeFace face;
-                try {
-                    face = RelativeFace.valueOf(
-                        required(part, "face").toUpperCase(Locale.ROOT));
-                } catch (IllegalArgumentException ex) {
-                    throw error(part,
-                        "Expected face front, back, left, right, top or bottom");
-                }
-                faceTextures
-                    .add(new ConditionalFaceTexture(required(part, "id"), face,
-                        resource(part, "texture"), required(part, "when"),
-                        part.attributes().containsKey("emissive-mask")
-                            ? resource(part, "emissive-mask")
-                            : null));
-                continue;
-            }
-            if (required(part, "id").equals("base"))
-                throw error(part, "The model part ID 'base' is reserved");
-            if (resource(part, "model").equals(id.withPrefix("block/")))
-                throw error(part, "A conditional model cannot include itself");
-            modelParts.add(new ConditionalModelPart(required(part, "id"),
-                resource(part, "model"), required(part, "when")));
-        }
+        var shapeNode = optional(root, "shapes");
+        var displayNode = optional(appearance, "entity-display");
+        var itemDisplayNode = optional(appearance, "item-display");
+        var display = view.entityDisplay();
+        var itemDisplay = view.itemDisplay();
         boolean selectable = processor != null
             && bool(processor, "selectable", false);
         if (processor != null && !selectable
             && processor.attributes().containsKey("default-recipe"))
             throw error(processor, "default-recipe requires selectable='true'");
-        var shapeNode = optional(root, "shapes");
-        var shapes = new ArrayList<MachineBehavior.Shape>();
-        if (shapeNode != null)
-            for (var shape : shapeNode.children()) {
-                var bounds = required(shape, "bounds").trim().split("\\s+");
-                if (bounds.length != 6)
-                    throw error(shape, "Shape bounds require six coordinates");
-                try {
-                    double[] v = Arrays.stream(bounds)
-                        .mapToDouble(Double::parseDouble).toArray();
-                    shapes.add(new MachineBehavior.Shape(required(shape, "id"),
-                        required(shape, "when"), v[0], v[1], v[2], v[3], v[4],
-                        v[5]));
-                } catch (IllegalArgumentException ex) {
-                    throw error(shape, ex.getMessage());
-                }
-            }
-        var displayNode = optional(appearance, "entity-display");
-        EntityDisplay display = null;
-        if (displayNode != null) {
-            var offset = displayNode.attributes()
-                .getOrDefault("offset", "0.5 0 0.5").trim().split("\\s+");
-            if (offset.length != 3)
-                throw error(displayNode,
-                    "Entity display offset needs three coordinates");
-            try {
-                display = new EntityDisplay(
-                    zone.moddev.mc.lib.gui.model.ProcessorVariable
-                        .parse(required(displayNode, "variable")),
-                    Double.parseDouble(offset[0]),
-                    Double.parseDouble(offset[1]),
-                    Double.parseDouble(offset[2]),
-                    Float.parseFloat(
-                        displayNode.attributes().getOrDefault("width", "1")),
-                    Float.parseFloat(
-                        displayNode.attributes().getOrDefault("height", "1")),
-                    Float.parseFloat(
-                        displayNode.attributes().getOrDefault("yaw", "0")),
-                    Float.parseFloat(displayNode.attributes()
-                        .getOrDefault("item-yaw", "180")),
-                    bool(displayNode, "block", true),
-                    bool(displayNode, "item", true),
-                    displayNode.attributes().containsKey("item-property")
-                        ? resource(displayNode, "item-property")
-                        : null);
-            } catch (IllegalArgumentException ex) {
-                throw error(displayNode, ex.getMessage());
-            }
-        }
-        var itemDisplayNode = optional(appearance, "item-display");
-        ItemDisplay itemDisplay = null;
-        if (itemDisplayNode != null) {
-            try {
-                itemDisplay = new ItemDisplay(
-                    zone.moddev.mc.lib.gui.model.ProcessorVariable
-                        .parse(required(itemDisplayNode, "variable")),
-                    Double.parseDouble(
-                        itemDisplayNode.attributes().getOrDefault("x", "0.5")),
-                    Double.parseDouble(
-                        itemDisplayNode.attributes().getOrDefault("y", "0.5")),
-                    Float.parseFloat(itemDisplayNode.attributes()
-                        .getOrDefault("width", "0.5")),
-                    Float.parseFloat(itemDisplayNode.attributes()
-                        .getOrDefault("height", "0.5")));
-            } catch (IllegalArgumentException ex) {
-                throw error(itemDisplayNode, ex.getMessage());
-            }
-        }
         ProcessorDeclaration declaration = primary == null
             ? null
             : primary.declaration();
@@ -1187,7 +1418,7 @@ public final class MachineDefinitions {
                     : 64),
                 bool(block, "no-occlusion", false),
                 bool(block, "immovable", false), bool(block, "portable", false),
-                bool(block, "drawers", true), shapes,
+                bool(block, "drawers", true), view.shapes(),
                 block.attributes().containsKey("on-secondary-use")
                     ? resource(block, "on-secondary-use")
                     : null,
@@ -1205,7 +1436,8 @@ public final class MachineDefinitions {
                     && processorConfigs.getFirst().energyPerTick() == 0
                         ? List.of()
                         : processorConfigs,
-                features.stream().map(FeaturePlan::definition).toList());
+                features.stream().map(FeaturePlan::definition).toList(),
+                extensions(root, id, hardness, ids), automationPorts(root));
         } catch (IllegalArgumentException ex) {
             throw error(block, ex.getMessage());
         }
@@ -1241,7 +1473,7 @@ public final class MachineDefinitions {
                 throw error(displayNode, ex.getMessage());
             }
         }
-        if (itemDisplay != null) {
+        if (itemDisplay != null && itemDisplay.variable() != null) {
             if (schemas.isEmpty())
                 throw error(itemDisplayNode,
                     "Item displays require a custom processor with a synchronized variable");
@@ -1253,8 +1485,8 @@ public final class MachineDefinitions {
         }
         var definition = new MachineDefinition(id, checksum(root),
             required(root, "name"), hardness, resource(block, "mineable"),
-            bool(block, "requires-tool", false), textures, baseModel,
-            modelParts, faceTextures,
+            bool(block, "requires-tool", false), view.textures(),
+            view.baseModel(), view.modelParts(), view.faceTextures(),
             power == null
                 ? null
                 : new Power(powerId,
@@ -1294,6 +1526,11 @@ public final class MachineDefinitions {
                     optionalResource(processor, "on-finish")),
             optional(root, "layout"));
         var defaults = definition.visualDefaults(prototype);
+        try {
+            behavior.automation().validate(definition, defaults);
+        } catch (IllegalArgumentException ex) {
+            throw error(root, ex.getMessage());
+        }
         for (var part : appearanceRules) {
             try {
                 if (part.name().equals("face-overlay")) {
@@ -1318,6 +1555,30 @@ public final class MachineDefinitions {
                     throw error(shape, ex.getMessage());
                 }
             }
+        for (var extension : behavior.extensions()) {
+            var v = extension.appearance();
+            try {
+                extension.activation(defaults);
+                for (var part : v.modelParts())
+                    VisualCondition.compile(part.when(), defaults);
+                for (var rule : v.faceTextures())
+                    VisualCondition.compile(rule.when(), defaults);
+                for (var shape : v.shapes())
+                    VisualCondition.compile(shape.when(), processorDefaults);
+                if (v.entityDisplay() != null) {
+                    if (v.entityDisplay().item()
+                        || v.entityDisplay().itemProperty() != null)
+                        throw new IllegalArgumentException(
+                            "An extension has no inventory item model");
+                    v.entityDisplay().validate(schemas);
+                }
+                if (v.itemDisplay() != null)
+                    v.itemDisplay().validate(schemas);
+            } catch (IllegalArgumentException ex) {
+                throw error(root,
+                    "Extension " + extension.id() + ": " + ex.getMessage());
+            }
+        }
         return definition;
     }
 

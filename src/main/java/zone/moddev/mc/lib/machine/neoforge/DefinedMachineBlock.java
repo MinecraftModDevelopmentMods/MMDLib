@@ -4,6 +4,7 @@ import java.util.function.Supplier;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemInteractionResult;
@@ -12,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.Mirror;
@@ -27,6 +29,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 import zone.moddev.mc.lib.common.runtime.DropsContents;
+import zone.moddev.mc.lib.gui.runtime.ScreenRuntime;
 
 /** Standard placement, interaction and lifecycle hooks for XML machines. */
 public class DefinedMachineBlock extends Block implements EntityBlock {
@@ -34,6 +37,8 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
     private final zone.moddev.mc.lib.machine.definition.MachineFacing facing;
     private zone.moddev.mc.lib.machine.feature.Processor<?> placementPrototype;
     private boolean comparator;
+    java.util.List<zone.moddev.mc.lib.machine.definition.MachineExtension> extensions = java.util.List
+        .of();
 
     public static DefinedMachineBlock create(Properties properties,
         Supplier<BlockEntityType<DefinedMachineEntity>> type,
@@ -45,6 +50,7 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
         if (definition.behavior().processor() != null)
             block.placementPrototype = definition.behavior().processor()
                 .schema(definition.processor());
+        block.extensions = definition.behavior().extensions();
         block.comparator = definition.behavior().comparatorSource() != null;
         return block;
     }
@@ -88,11 +94,35 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
     }
 
     @Override
+    protected BlockState updateShape(BlockState state, Direction side,
+        BlockState neighbor, LevelAccessor level, BlockPos pos,
+        BlockPos neighborPos) {
+        if (!level.isClientSide() && !extensions.isEmpty()) {
+            for (var spec : extensions)
+                if (pos.offset(spec.offset(state.getValue(facingProperty())))
+                    .equals(neighborPos)) {
+                    level.scheduleTick(pos, this, 1);
+                    break;
+                }
+        }
+        return super.updateShape(state, side, neighbor, level, pos,
+            neighborPos);
+    }
+
+    @Override
     protected void tick(BlockState state,
         net.minecraft.server.level.ServerLevel level, BlockPos pos,
         net.minecraft.util.RandomSource random) {
-        if (level.getBlockEntity(pos) instanceof DefinedMachineEntity machine)
+        if (level.getBlockEntity(pos) instanceof DefinedMachineEntity machine) {
+            if (!extensions.isEmpty()) {
+                MachineExtensions.repair(level, pos, state);
+                if (machine.isRemoved())
+                    return;
+                machine.requests.publish();
+            }
+            machine.ports.refresh();
             machine.flushVisuals();
+        }
     }
 
     @Override
@@ -106,7 +136,19 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
                     "Processor selected a forbidden facing: " + proposed);
             selected = proposed;
         }
-        return defaultBlockState().setValue(facingProperty(), selected);
+        var state = defaultBlockState().setValue(facingProperty(), selected);
+        // BlockItem reapplies these properties after placing the controller.
+        // Check the final orientation before touching any footprint cells.
+        var properties = context.getItemInHand()
+            .get(DataComponents.BLOCK_STATE);
+        if (properties != null) {
+            state = properties.apply(state);
+            if (!facing.directions().contains(state.getValue(facingProperty())))
+                return null;
+        }
+        return MachineExtensions.placement(context, state) != null
+            ? state
+            : null;
     }
 
     @Override
@@ -142,6 +184,11 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level,
         BlockPos pos, Player player, BlockHitResult hit) {
+        return useController(level, pos, player, pos);
+    }
+
+    static InteractionResult useController(Level level, BlockPos pos,
+        Player player, BlockPos anchor) {
         if (player.isShiftKeyDown()
             && level.getBlockEntity(pos) instanceof DefinedMachineEntity host
             && host.definition.behavior().secondaryAction() != null) {
@@ -170,7 +217,7 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
                 return result;
         }
         return level.getBlockEntity(pos) instanceof DefinedMachineEntity machine
-            && machine.openScreen(player)
+            && ScreenRuntime.open(player, machine, anchor)
                 ? InteractionResult.sidedSuccess(level.isClientSide())
                 : InteractionResult.PASS;
     }
@@ -211,16 +258,36 @@ public class DefinedMachineBlock extends Block implements EntityBlock {
     protected void onPlace(BlockState state, Level level, BlockPos pos,
         BlockState previous, boolean moved) {
         super.onPlace(state, level, pos, previous, moved);
-        if (!level.isClientSide()
-            && level.getBlockEntity(pos) instanceof DefinedMachineEntity host)
+        if (level.isClientSide() || level.restoringBlockSnapshots)
+            return;
+        if (level.getBlockEntity(pos) instanceof DefinedMachineEntity host) {
+            boolean planned = host.requests.plannedFootprint;
+            host.requests.plannedFootprint = false;
+            if (!planned && !extensions.isEmpty()
+                && !state.is(previous.getBlock())
+                && !level.captureBlockSnapshots
+                && !MachineNeighbours.placingController(level, pos, state))
+                MachineExtensions.install(level, pos, state,
+                    MachineExtensions.parts(state, pos).stream()
+                        .filter(part -> part.spec().when() == null).toList());
             host.completePlacement();
+            if (state.is(previous.getBlock()) && state != previous
+                && host.definition.behavior().automation().declared())
+                host.requests.schedule();
+        }
     }
 
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos,
         BlockState replacement, boolean moved) {
+        if (!state.is(replacement.getBlock()))
+            MachineExtensions.remove(level, pos, state);
+        else if (!extensions.isEmpty()
+            && state.getValue(facingProperty()) != replacement
+                .getValue(facingProperty()))
+            MachineExtensions.reorient(level, pos, state, replacement);
         if (comparator && !state.is(replacement.getBlock()))
-            level.updateNeighbourForOutputSignal(pos, this);
+            MachineNeighbours.updateComparators(level, pos, this);
         if (!level.restoringBlockSnapshots)
             DropsContents.onRemove(state, level, pos, replacement);
         super.onRemove(state, level, pos, replacement, moved);

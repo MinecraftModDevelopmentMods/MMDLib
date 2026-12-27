@@ -20,6 +20,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
+import net.neoforged.neoforge.fluids.FluidStack;
+
 import zone.moddev.mc.lib.gui.layout.FlowLayout;
 import zone.moddev.mc.lib.gui.layout.Rect;
 import zone.moddev.mc.lib.gui.layout.TextMeasure;
@@ -54,7 +56,7 @@ public interface FilterControl extends Element {
      * Server-only candidate data, after the host has authorized the attachment
      * and revision.
      */
-    record Edit(InventoryFilter provider, ItemStack filter,
+    record Edit(ConfigurableAddon provider, ItemStack filter,
         CompoundTag configuration, int index, String value, ItemStack cursor,
         HolderLookup.Provider registries) {
     }
@@ -67,16 +69,74 @@ public interface FilterControl extends Element {
         return false;
     }
 
+    /**
+     * A wrapping palette storing the selected dye ID in the named field.
+     */
+    class DyePalette implements FilterControl {
+        private final String id;
+
+        public DyePalette(String id) {
+            this.id = Objects.requireNonNull(id);
+        }
+
+        public String id() {
+            return id;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other != null && getClass() == other.getClass()
+                && id.equals(((DyePalette) other).id);
+        }
+
+        @Override
+        public int hashCode() {
+            return id.hashCode();
+        }
+
+        public static final int PITCH = 18;
+
+        public static int columns(int width) {
+            return Math.clamp(width / PITCH, 1, 8);
+        }
+
+        public int[] measure(TextMeasure text) {
+            return measure(text, 8 * PITCH);
+        }
+
+        public int[] measure(TextMeasure text, int width) {
+            return new int[]{width, Math.ceilDiv(16, columns(width)) * PITCH};
+        }
+        public boolean edit(Edit edit) {
+            if (edit.index() < 0 || edit.index() >= 16
+                || !edit.value().isEmpty())
+                return false;
+            edit.configuration().putInt(id, edit.index());
+            return true;
+        }
+    }
+
     class Toggle implements FilterControl {
         private final String id;
         private final ResourceLocation icon;
         private final ResourceLocation selectedIcon;
         private final Component tooltip;
         private final Component selectedTooltip;
+        private final int width, height;
 
         public Toggle(String id, ResourceLocation icon,
             ResourceLocation selectedIcon, Component tooltip,
             Component selectedTooltip) {
+            this(id, icon, selectedIcon, tooltip, selectedTooltip, 14, 14);
+        }
+
+        public Toggle(String id, ResourceLocation icon,
+            ResourceLocation selectedIcon, Component tooltip,
+            Component selectedTooltip, int width, int height) {
+            if (width < 14 || height < 14 || width > 256 || height > 256)
+                throw new IllegalArgumentException("Invalid toggle dimensions");
+            this.width = width;
+            this.height = height;
             this.id = id;
             this.icon = icon;
             this.selectedIcon = selectedIcon;
@@ -89,7 +149,7 @@ public interface FilterControl extends Element {
         }
 
         public int[] measure(TextMeasure text) {
-            return new int[]{14, 14};
+            return new int[]{width, height};
         }
 
         public boolean stretchX() {
@@ -129,7 +189,8 @@ public interface FilterControl extends Element {
             if (object == null || getClass() != object.getClass())
                 return false;
             var other = (Toggle) object;
-            return java.util.Objects.equals(id, other.id)
+            return width == other.width && height == other.height
+                && java.util.Objects.equals(id, other.id)
                 && java.util.Objects.equals(icon, other.icon)
                 && java.util.Objects.equals(selectedIcon, other.selectedIcon)
                 && java.util.Objects.equals(tooltip, other.tooltip)
@@ -139,7 +200,7 @@ public interface FilterControl extends Element {
 
         @Override
         public int hashCode() {
-            int hash = 0;
+            int hash = 31 * width + height;
             hash = 31 * hash + java.util.Objects.hashCode(id);
             hash = 31 * hash + java.util.Objects.hashCode(icon);
             hash = 31 * hash + java.util.Objects.hashCode(selectedIcon);
@@ -152,7 +213,8 @@ public interface FilterControl extends Element {
         public String toString() {
             return "Toggle[id=" + id + ", icon=" + icon + ", selectedIcon="
                 + selectedIcon + ", tooltip=" + tooltip + ", selectedTooltip="
-                + selectedTooltip + "]";
+                + selectedTooltip + ", width=" + width + ", height=" + height
+                + "]";
         }
     }
 
@@ -452,10 +514,24 @@ public interface FilterControl extends Element {
                 return ItemStack.EMPTY;
             if (resource() == ResourceType.ITEMS)
                 return new ItemStack(BuiltInRegistries.ITEM.get(key));
-            if (resource() == ResourceType.FLUIDS)
-                return new ItemStack(
-                    BuiltInRegistries.FLUID.get(key).getBucket());
+            if (resource() == ResourceType.FLUIDS) {
+                var bucket = BuiltInRegistries.FLUID.get(key).getBucket();
+                return bucket == null ? ItemStack.EMPTY : new ItemStack(bucket);
+            }
             return ItemStack.EMPTY;
+        }
+
+        /** Fluid preview when this sample has no item representation. */
+        public FluidStack sampleFluid(CompoundTag configuration, int index) {
+            if (resource() != ResourceType.FLUIDS)
+                return FluidStack.EMPTY;
+            var key = ResourceLocation.tryParse(
+                configuration.getList(id(), Tag.TAG_STRING).getString(index));
+            return key == null
+                ? FluidStack.EMPTY
+                : BuiltInRegistries.FLUID.getOptional(key)
+                    .map(fluid -> new FluidStack(fluid, 1))
+                    .orElse(FluidStack.EMPTY);
         }
 
         /**
@@ -465,16 +541,20 @@ public interface FilterControl extends Element {
         public List<Component> sampleTooltip(CompoundTag configuration,
             int index) {
             var item = sampleDisplay(configuration, index);
-            return List.of(item.isEmpty()
+            if (!item.isEmpty())
+                return List.of(item.getHoverName());
+            var fluid = sampleFluid(configuration, index);
+            return List.of(fluid.isEmpty()
                 ? Component.translatable("screen.mmdlib.automation.sample")
-                : item.getHoverName());
+                : fluid.getHoverName());
         }
 
         public boolean edit(Edit edit) {
             if (!edit.value().equals("sample") && !edit.value().equals("clear"))
                 return false;
             if (edit.index() < 0 || edit.index() >= count
-                || resource != edit.provider().resource(edit.filter()))
+                || !(edit.provider() instanceof InventoryFilter filter)
+                || !filter.supportsResource(edit.filter(), resource))
                 return false;
             var entries = edit.configuration().getList(id, Tag.TAG_STRING)
                 .copy();
@@ -482,7 +562,7 @@ public interface FilterControl extends Element {
                 entries.add(StringTag.valueOf(""));
             String sample = edit.value().equals("clear")
                 ? ""
-                : edit.provider().sample(edit.filter(), edit.cursor(),
+                : filter.sample(resource, edit.filter(), edit.cursor(),
                     edit.registries());
             if (!edit.value().equals("clear") && sample.isEmpty())
                 return false;

@@ -1,6 +1,7 @@
 package zone.moddev.mc.lib.machine.presentation;
 
 import java.util.List;
+import java.util.function.Function;
 
 import zone.moddev.mc.lib.api.capabilities.EnergyBuffer;
 import zone.moddev.mc.lib.api.capabilities.FluidStorage;
@@ -8,6 +9,7 @@ import zone.moddev.mc.lib.api.capabilities.ItemInventories;
 import zone.moddev.mc.lib.api.capabilities.ItemStore;
 import zone.moddev.mc.lib.api.util.ChangeSignal;
 import zone.moddev.mc.lib.machine.definition.MachineDefinition;
+import zone.moddev.mc.lib.machine.definition.MachineExtension;
 import zone.moddev.mc.lib.machine.feature.RecipeProcessor;
 
 /**
@@ -108,12 +110,12 @@ public final class BuiltinVisualVariables {
             .observedBy(energy == null
                 ? new ChangeSignal[0]
                 : new ChangeSignal[]{energy.changes()})
-            .add("stored", 0.0, () -> energy == null ? 0.0 : energy.stored())
+            .add("stored", 0.0, () -> energy == null ? 0.0 : energy.balance())
             .add("capacity", 0.0,
                 () -> energy == null ? 0.0 : energy.capacity())
             .add("fill", 0.0, () -> energy == null || energy.capacity() <= 0
                 ? 0.0
-                : Math.min(1.0, (double) energy.stored() / energy.capacity()));
+                : Math.min(1.0, (double) energy.balance() / energy.capacity()));
     }
 
     /**
@@ -133,6 +135,18 @@ public final class BuiltinVisualVariables {
     public static VisualVariables forProcessors(MachineDefinition definition,
         java.util.Map<String, zone.moddev.mc.lib.machine.feature.Processor<?>> processors,
         ItemInventories items, FluidStorage fluids, EnergyBuffer energy) {
+        return forProcessors(definition, processors, items, fluids, energy,
+            BuiltinVisualVariables::fallback, new ChangeSignal());
+    }
+
+    private static String fallback(MachineExtension spec) {
+        return spec.when() == null ? "MISSING" : "INACTIVE";
+    }
+
+    public static VisualVariables forProcessors(MachineDefinition definition,
+        java.util.Map<String, zone.moddev.mc.lib.machine.feature.Processor<?>> processors,
+        ItemInventories items, FluidStorage fluids, EnergyBuffer energy,
+        Function<MachineExtension, String> status, ChangeSignal changes) {
         var vars = new VisualVariables.Builder();
         for (var config : definition.processors())
             vars.component("processors." + config.id(),
@@ -154,6 +168,36 @@ public final class BuiltinVisualVariables {
                     tank(fluids, i));
         if (definition.power() != null)
             vars.component("energy." + definition.power().id(), energy(energy));
+        var extensions = definition.behavior().extensions();
+        if (!extensions.isEmpty()) {
+            var observed = vars.observedBy(changes);
+            for (var spec : extensions) {
+                var prefix = "extensions." + spec.id() + ".";
+                observed
+                    .add(prefix + "status", fallback(spec),
+                        () -> status.apply(spec))
+                    .add(prefix + "active", spec.when() == null,
+                        () -> !status.apply(spec).equals("INACTIVE"))
+                    .add(prefix + "present", false,
+                        () -> status.apply(spec).equals("PRESENT"))
+                    .add(prefix + "blocked", false,
+                        () -> switch (status.apply(spec)) {
+                            case "BLOCKED", "OBSTRUCTED" -> true;
+                            default -> false;
+                        })
+                    .add(prefix + "ready", spec.when() != null,
+                        () -> ready(status.apply(spec)));
+            }
+            observed.add("extensions.ready",
+                extensions.stream().noneMatch(
+                    e -> e.requiredForProcessing() && e.when() == null),
+                () -> extensions.stream().allMatch(
+                    e -> !e.requiredForProcessing() || ready(status.apply(e))));
+        }
         return vars.build();
+    }
+
+    private static boolean ready(String status) {
+        return status.equals("PRESENT") || status.equals("INACTIVE");
     }
 }

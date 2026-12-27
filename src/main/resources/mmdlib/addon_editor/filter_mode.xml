@@ -1,0 +1,4 @@
+<toggle xmlns="https://moddev.zone/mmdlib/addon-editor" id="deny"
+        icon="mmdlib:icon_filter_whitelist" selected-icon="mmdlib:icon_filter_blacklist"
+        label="mmdlib.filter.whitelist" selected-label="mmdlib.filter.blacklist"
+        width="18" height="18"/>

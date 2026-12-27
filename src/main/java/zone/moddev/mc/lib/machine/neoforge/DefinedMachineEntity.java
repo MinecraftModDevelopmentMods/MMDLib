@@ -9,6 +9,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -19,6 +20,7 @@ import zone.moddev.mc.lib.api.capabilities.EnergyBuffer;
 import zone.moddev.mc.lib.api.capabilities.FluidStorage;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.ItemInventories;
+import zone.moddev.mc.lib.api.capabilities.MachineCapabilities;
 import zone.moddev.mc.lib.api.capabilities.SideConfig;
 import zone.moddev.mc.lib.api.redstone.RedstoneControl;
 import zone.moddev.mc.lib.common.types.SoundDefinition;
@@ -26,6 +28,7 @@ import zone.moddev.mc.lib.gui.drawer.BuiltinDrawers;
 import zone.moddev.mc.lib.gui.drawer.DrawerDefinition;
 import zone.moddev.mc.lib.gui.drawer.DrawerSettings;
 import zone.moddev.mc.lib.machine.definition.MachineDefinition;
+import zone.moddev.mc.lib.machine.definition.MachineExtension;
 import zone.moddev.mc.lib.machine.definition.MachineFeatureDefinition;
 import zone.moddev.mc.lib.machine.definition.MachineFeatureTypes;
 import zone.moddev.mc.lib.machine.feature.RecipeProcessor;
@@ -54,11 +57,14 @@ public class DefinedMachineEntity extends BaseMachine
     private boolean placementNotified;
     private final java.util.Map<zone.moddev.mc.lib.machine.definition.AdmissionDeclaration, zone.moddev.mc.lib.machine.feature.StorageAdmission> admissionRules = new java.util.HashMap<>();
     public final ItemInventories items;
+    private final java.util.Map<Integer, ItemStack> previews = new java.util.HashMap<>();
+    private final java.util.Map<String, MachineShapeState> extensionShapes = new java.util.HashMap<>();
     public final FluidStorage fluids;
     public final EnergyBuffer energy;
     private final zone.moddev.mc.lib.machine.feature.ProcessorEnergy energyProvider;
     private final List<Integer> rangeSlots;
     public final MachineResources resources;
+    final MachinePorts ports = new MachinePorts(this);
     public final MachineInventoryLifecycle inventory;
 
     @Override
@@ -66,6 +72,7 @@ public class DefinedMachineEntity extends BaseMachine
         return resources.recipes();
     }
     private final RedstoneControl redstone;
+    final ExtensionRequests requests = new ExtensionRequests(this);
     private final MachineVisualState visuals;
     private final MachineShapeState shapes;
     private ResourceLocation legacyGhostRecipe;
@@ -88,10 +95,17 @@ public class DefinedMachineEntity extends BaseMachine
                     config.filterInputs().toArray(String[]::new));
     }
 
+    IoMode energyLimit(net.minecraft.core.Direction side) {
+        return energyProvider == null
+            ? IoMode.BOTH
+            : energyProvider.energyMode(side);
+    }
     /** Stable capability views evaluate both policies on every call. */
     public net.neoforged.neoforge.energy.IEnergyStorage energyCapability(
         @org.jetbrains.annotations.Nullable net.minecraft.core.Direction side) {
         return energy == null ? null : energy.view(() -> {
+            if (!MachineCapabilities.available(this))
+                return IoMode.DISABLED;
             var configured = side == null
                 ? (energyProvider == null ? IoMode.INPUT : IoMode.BOTH)
                 : resources.automation().mode(ResourceType.ENERGY, 0, side);
@@ -403,10 +417,41 @@ public class DefinedMachineEntity extends BaseMachine
         java.util.function.Supplier<VisualVariables> sharedVariables = () -> {
             if (graph[0] == null)
                 graph[0] = BuiltinVisualVariables.forProcessors(definition,
-                    runtimeProcessors, items, fluids, energy);
+                    runtimeProcessors, items, fluids, energy, requests::status,
+                    requests.changes);
             return graph[0];
         };
         features.bindVisualVariables(sharedVariables);
+        ports.watch(sharedVariables);
+        if (definition.behavior().extensions().stream()
+            .anyMatch(e -> e.when() != null))
+            requests.bind(definition.behavior().extensions(),
+                sharedVariables.get());
+        var display = definition.behavior().itemDisplay();
+        if (display != null && display.slot() >= 0)
+            previews.put(display.slot(), ItemStack.EMPTY);
+        for (var extension : definition.behavior().extensions()) {
+            var view = extension.appearance();
+            if (view.itemDisplay() != null && view.itemDisplay().slot() >= 0)
+                previews.put(view.itemDisplay().slot(), ItemStack.EMPTY);
+            if (!view.shapes().isEmpty())
+                extensionShapes.put(extension.id(), new MachineShapeState(
+                    view.shapes(), sharedVariables.get(), () -> {
+                        if (level != null && !level.isClientSide
+                            && !isRemoved())
+                            FeatureSync.send(this);
+                    }));
+        }
+        for (var slot : previews.keySet()) {
+            var address = items.address(slot);
+            items.inventory(address.inventory()).changes().subscribe(() -> {
+                // Coalesce transactions and rollbacks before publishing a
+                // preview.
+                if (level != null && !level.isClientSide && !isRemoved())
+                    level.scheduleTick(worldPosition,
+                        getBlockState().getBlock(), 1);
+            });
+        }
         var emptyVariables = new VisualVariables.Builder().build();
         visuals = new MachineVisualState(!definition.hasConditionalAppearance()
             ? emptyVariables
@@ -432,6 +477,93 @@ public class DefinedMachineEntity extends BaseMachine
         return shapes.shape(facing);
     }
 
+    net.minecraft.world.phys.shapes.VoxelShape extensionShape(
+        MachineExtension extension, net.minecraft.core.Direction direction) {
+        var shape = extensionShapes.get(extension.id());
+        return shape == null
+            ? net.minecraft.world.phys.shapes.Shapes.block()
+            : shape.shape(direction);
+    }
+
+    @Override
+    public void setChanged() {
+        if (level == null) {
+            super.setChanged();
+            return;
+        }
+        // Keep vanilla persistence and notify only reachable comparators,
+        // including when inventory changes mark the controller dirty.
+        level.blockEntityChanged(worldPosition);
+        var state = getBlockState();
+        if (!state.isAir())
+            MachineNeighbours.updateComparators(level, worldPosition,
+                state.getBlock());
+    }
+
+    @Override
+    public boolean screenInteractionAnchor(BlockPos anchor) {
+        if (super.screenInteractionAnchor(anchor))
+            return true;
+        if (level == null || !level.hasChunkAt(anchor))
+            return false;
+        var state = level.getBlockState(anchor);
+        return state.getBlock() instanceof MachineExtensionBlock part
+            && part.spec().interaction()
+            && worldPosition.equals(part.owner(level, state, anchor));
+    }
+
+    public enum ExtensionStatus {
+        INACTIVE, PRESENT, MISSING, BLOCKED, OBSTRUCTED, UNLOADED;
+
+        public boolean ready() {
+            return this == INACTIVE || this == PRESENT;
+        }
+    }
+
+    public ExtensionStatus extensionStatus(String id) {
+        for (var extension : definition.behavior().extensions())
+            if (extension.id().equals(id))
+                return extensionStatus(extension);
+        throw new IllegalArgumentException(
+            "Unknown extension " + id + " on " + definition.id());
+    }
+
+    public boolean hasExtension(String id) {
+        return extensionStatus(id) == ExtensionStatus.PRESENT;
+    }
+
+    public ExtensionStatus extensionStatus(MachineExtension extension) {
+        if (!requests.active(extension))
+            return ExtensionStatus.INACTIVE;
+        var face = facing();
+        var pos = worldPosition.offset(extension.offset(face));
+        if (level == null || !level.hasChunkAt(pos))
+            return ExtensionStatus.UNLOADED;
+        if (level.isOutsideBuildHeight(pos)
+            || !level.getWorldBorder().isWithinBounds(pos))
+            return ExtensionStatus.BLOCKED;
+        var state = level.getBlockState(pos);
+        if (state.isAir()) {
+            var block = (MachineExtensionBlock) BuiltInRegistries.BLOCK
+                .get(extension.block());
+            return level.isUnobstructed(block.oriented(face), pos,
+                net.minecraft.world.phys.shapes.CollisionContext.empty())
+                    ? ExtensionStatus.MISSING
+                    : ExtensionStatus.OBSTRUCTED;
+        }
+        return state.getBlock() instanceof MachineExtensionBlock part
+            && part.spec() == extension && state == part.oriented(face)
+                ? ExtensionStatus.PRESENT
+                : ExtensionStatus.BLOCKED;
+    }
+
+    public boolean extensionsReady() {
+        for (var part : definition.behavior().extensions())
+            if (part.requiredForProcessing() && !extensionStatus(part).ready())
+                return false;
+        return true;
+    }
+
     public Level level() {
         return getLevel();
     }
@@ -455,15 +587,18 @@ public class DefinedMachineEntity extends BaseMachine
             || !player.mayBuild() || !level.mayInteract(player, worldPosition)
             || isRemoved() || level.getBlockEntity(worldPosition) != this)
             return false;
+        var state = getBlockState();
         var event = net.neoforged.neoforge.common.CommonHooks.fireBlockBreak(
             level, serverPlayer.gameMode.getGameModeForPlayer(), serverPlayer,
-            worldPosition, getBlockState());
+            worldPosition, state);
         return !event.isCanceled() && !isRemoved()
-            && level.getBlockEntity(worldPosition) == this;
+            && level.getBlockEntity(worldPosition) == this
+            && level.getBlockState(worldPosition) == state
+            && MachineExtensions.editable(level, state, worldPosition, player);
     }
     public void remove() {
         if (level != null)
-            level.removeBlock(worldPosition, false);
+            MachineNeighbours.remove(level, worldPosition);
     }
     public boolean removed() {
         return isRemoved();
@@ -542,6 +677,13 @@ public class DefinedMachineEntity extends BaseMachine
     @Override
     public void onLoad() {
         super.onLoad();
+        if (level != null && !level.isClientSide
+            && (!definition.behavior().extensions().isEmpty()
+                || definition.behavior().automation().declared()))
+            level.scheduleTick(worldPosition, getBlockState().getBlock(), 1);
+        if (level != null && !level.isClientSide)
+            previews.replaceAll((slot, previous) -> items.getStackInSlot(slot)
+                .copyWithCount(1));
         if (level != null && !level.isClientSide() && !definition.behavior()
             .facing().directions().contains(facing())) {
             var property = getBlockState().hasProperty(
@@ -567,22 +709,52 @@ public class DefinedMachineEntity extends BaseMachine
         if (level != null && !level.isClientSide)
             visuals.start(() -> level.scheduleTick(worldPosition,
                 getBlockState().getBlock(), 1));
+        else if (level != null)
+            refreshExtensionVisuals(false, condition -> true);
     }
 
     @Override
     public void setRemoved() {
+        if (level != null && level.isClientSide)
+            refreshExtensionVisuals(true, condition -> true);
         visuals.stop();
         super.setRemoved();
     }
 
     void flushVisuals() {
         visuals.flush(this);
+        boolean changed = false;
+        for (var entry : previews.entrySet()) {
+            var current = items.getStackInSlot(entry.getKey());
+            if (!ItemStack.isSameItemSameComponents(entry.getValue(),
+                current)) {
+                entry.setValue(current.copyWithCount(1));
+                changed = true;
+            }
+        }
+        if (changed)
+            FeatureSync.send(this);
+    }
+
+    public ItemStack displayPreview() {
+        var display = definition.behavior().itemDisplay();
+        return display == null
+            ? ItemStack.EMPTY
+            : displayPreview(display.slot());
+    }
+    public ItemStack displayPreview(int slot) {
+        return previews.getOrDefault(slot, ItemStack.EMPTY).copy();
     }
 
     @Override
     protected void saveClientData(CompoundTag tag,
         net.minecraft.core.HolderLookup.Provider registries) {
+        ports.saveClient(tag);
+        requests.writeClient(tag);
         tag.put("visuals", visuals.write());
+        for (int slot : previews.keySet())
+            tag.put("item_display_" + slot, items.getStackInSlot(slot)
+                .copyWithCount(1).saveOptional(registries));
         saveGhosts(tag, registries);
     }
 
@@ -590,8 +762,38 @@ public class DefinedMachineEntity extends BaseMachine
     protected void loadClientData(CompoundTag tag,
         net.minecraft.core.HolderLookup.Provider registries) {
         shapes.refresh();
-        visuals.read(tag.getCompound("visuals"), this);
+        ports.loadClient(tag);
+        requests.readClient(tag);
+        var previous = visuals.modelData();
+        var changed = visuals.readChanges(tag.getCompound("visuals"), this);
+        previews.replaceAll((slot, old) -> ItemStack.parseOptional(registries,
+            tag.getCompound("item_display_" + slot)));
+        extensionShapes.values().forEach(MachineShapeState::refresh);
+        if (level != null && level.isClientSide
+            && previous != visuals.modelData())
+            refreshExtensionVisuals(false, changed::contains);
         readGhosts(tag, registries);
+    }
+
+    private void refreshExtensionVisuals(boolean removed,
+        java.util.function.Predicate<String> redraw) {
+        for (var part : MachineExtensions.parts(getBlockState(),
+            worldPosition)) {
+            var appearance = part.spec().appearance();
+            if (!appearance.conditional())
+                continue;
+            var block = (MachineExtensionBlock) part.state().getBlock();
+            // The extension chunk can arrive after this controller's update.
+            block.updateVisuals(level, worldPosition, visuals.modelData(),
+                removed);
+            if ((appearance.modelParts().stream()
+                .anyMatch(p -> redraw.test(p.when()))
+                || appearance.faceTextures().stream()
+                    .anyMatch(t -> redraw.test(t.when())))
+                && part.present(level))
+                level.sendBlockUpdated(part.pos(), part.state(), part.state(),
+                    net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        }
     }
 
     @Override
@@ -637,6 +839,7 @@ public class DefinedMachineEntity extends BaseMachine
         net.minecraft.core.HolderLookup.Provider registries) {
         var metadata = tag.getCompound("mmdlib_machine");
         saveGhosts(metadata, registries);
+        requests.save(metadata);
         tag.put("mmdlib_machine", metadata);
     }
 
@@ -644,6 +847,7 @@ public class DefinedMachineEntity extends BaseMachine
     protected void loadMachineData(CompoundTag tag,
         net.minecraft.core.HolderLookup.Provider registries) {
         shapes.refresh();
+        extensionShapes.values().forEach(MachineShapeState::refresh);
         legacyGhostRecipe = null;
         for (var ghost : definition.ghosts()) {
             var sample = ghost.defaultItem() == null
@@ -654,6 +858,8 @@ public class DefinedMachineEntity extends BaseMachine
                 ghosts.get(ghost.id()).set(i, sample);
         }
         var metadata = tag.getCompound("mmdlib_machine");
+        if (!definition.behavior().extensions().isEmpty())
+            requests.load(metadata);
         // Pre-release ghost saves used a top-level key which could also be a
         // consumer storage ID.
         if (!metadata.contains("mmdlib_ghost_items")

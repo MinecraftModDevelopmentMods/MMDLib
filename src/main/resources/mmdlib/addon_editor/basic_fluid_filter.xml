@@ -1,0 +1,4 @@
+<row xmlns="https://moddev.zone/mmdlib/addon-editor" id="rules">
+    <include ref="mmdlib:filter_mode"/>
+    <samples id="samples" resource="mmdlib:fluids" count="1"/>
+</row>

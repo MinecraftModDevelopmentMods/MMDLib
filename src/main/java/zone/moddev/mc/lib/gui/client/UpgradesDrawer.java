@@ -49,8 +49,10 @@ public class UpgradesDrawer extends Drawer {
     }
     public Rect bodyBounds() {
         var size = element
-            .bodySize(text -> net.minecraft.client.Minecraft.getInstance().font
-                .width(ScreenText.component(text)));
+            .bodySize(new zone.moddev.mc.lib.gui.layout.LayoutContext(
+                text -> net.minecraft.client.Minecraft.getInstance().font
+                    .width(ScreenText.component(text)),
+                screen.getMenu().elementStates()));
         return contentBounds(size[0], size[1],
             SideDrawerLayout.HeightLimit.SCREEN);
     }

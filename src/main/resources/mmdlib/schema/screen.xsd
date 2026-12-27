@@ -139,6 +139,7 @@
   <xs:group name="widget">
     <xs:choice>
       <xs:element ref="vbox"/>
+      <xs:element ref="when-upgrade"/>
       <xs:element ref="hbox"/>
       <xs:element ref="spacer"/>
       <xs:element ref="custom"/>
@@ -254,6 +255,17 @@
     <xs:complexType>
       <xs:group ref="buttons" minOccurs="1" maxOccurs="unbounded"/>
       <xs:attributeGroup ref="common"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="when-upgrade">
+    <xs:complexType>
+      <xs:complexContent>
+        <xs:extension base="container">
+          <xs:attribute name="inventory" type="xs:string" use="required"/>
+          <xs:attribute name="item-tag" type="xs:string" use="required"/>
+        </xs:extension>
+      </xs:complexContent>
     </xs:complexType>
   </xs:element>
 
