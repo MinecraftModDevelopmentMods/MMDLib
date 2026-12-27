@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — 2.1.0
+## Unreleased — 2.1.1
 
 - The `mmdlib_material_tags` pack now tags block parts, as both block and
   item tags, for every loaded material: `c:bars/<material>`,
